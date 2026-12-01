@@ -1281,7 +1281,9 @@
     // Convite normal: o clube precisa ter porte maior (OVR, torcida e caixa juntos) e não pode ser de divisão inferior.
     // Quanto melhor minha campanha em relação ao esperado, mais alto o porte que pode me convidar.
     const P = dup ? null : prestige(s), mp = P && P[cid] ? P[cid] : { score: 0 };
-    const perf = Math.max(0, me.esp - me.atu), capUp = 0.25 + 1.0 * perf;
+    // Quanto maior a confiança da diretoria, maior o porte do clube que pode me convidar (60% → um pouco maior; 100% → bem maior)
+    const conf = (s.conf || {})[cid] == null ? 60 : s.conf[cid];
+    const capUp = 0.08 + Math.max(0, conf - 60) / 40 * 1.1, aim = capUp * 0.6;
     const top = !dup && me.tier === 1 && me.rk <= 3;
     const elig = Object.values(s.teams).filter((t) => {
       if (t.id === cid || t.local || isMine(s, t.id) || !LG[t.lkey] || held.has(t.lkey)) return false;
@@ -1295,7 +1297,7 @@
     });
     if (dup) elig.sort((a, b) => Math.abs(ratings(a).ovr - myOvr) - Math.abs(ratings(b).ovr - myOvr));
     else if (top) elig.sort((a, b) => Math.abs(ratings(a).ovr - myOvr) - Math.abs(ratings(b).ovr - myOvr));
-    else elig.sort((a, b) => Math.abs(P[a.id].score - mp.score - 0.1) - Math.abs(P[b.id].score - mp.score - 0.1));
+    else elig.sort((a, b) => Math.abs(P[a.id].score - mp.score - aim) - Math.abs(P[b.id].score - mp.score - aim));
     // Um convite por país (sorteando os países), para não concentrar tudo no país com mais clubes elegíveis.
     const byC = {};
     elig.slice(0, 60).forEach((t) => { (byC[t.country] = byC[t.country] || []).push(t); });
@@ -1326,6 +1328,10 @@
       why = `Você está em ${pos}º (esperado: ${exp}º).`;
     }
     // demissão agora é pela confiança da diretoria (ver afterMyMatch / boardFire)
+    // convites pela confiança da diretoria: a cada 10 jogos, com chance maior quanto maior a confiança (a partir de 60%)
+    if (s.free || jobMode(s, cid) === "refuse") return;
+    const cf = (s.conf || {})[cid] == null ? 60 : s.conf[cid];
+    if (cf >= 60 && Math.random() < (cf - 50) / 50) jobOffers(s, `Seu trabalho no ${u.name} chamou atenção (confiança da diretoria ${Math.round(cf)}%).`, res, cid);
     // convites de outros clubes só chegam quando sou campeão (ver championOffers)
   }
   // Convite só para campeão: ao ganhar qualquer campeonato, um clube maior convida o técnico daquele clube.
