@@ -1151,11 +1151,12 @@
     for (const id of myClubs(s)) for (const p of (s.teams[id] || { players: [] }).players) if (p.ct == null) p.ct = y + ri(0, 3);
   }
   // Renovação: o salário passa a ser o salário real do jogador (ou a média de quem tem o mesmo OVR); pode subir ou cair
-  function renewWage(p, t) { return wageBase(p, t); }
+  // insatisfeito cobra mais para renovar: moral 70+ sem acréscimo; abaixo disso até +40% (moral 0)
+  const unhappyFee = (p) => 1 + (p.mo == null || p.mo >= 70 ? 0 : Math.round((70 - p.mo) / 70 * 40) / 100);
+  function renewWage(p, t) { return Math.round(wageBase(p, t) * unhappyFee(p)); }
   function renew(s, cid, pid) {
     const t = s.teams[cid], p = t && t.players.find((q) => q.id === pid); if (!p) return "Jogador não encontrado.";
-    if (p.mo != null && p.mo < 25) return `${p.name} está insatisfeito e não quer renovar.`;
-    delete p.wm; p.ct = yearOf(s.T) + 3; p.wage = wageOf(p, t);
+    const f = unhappyFee(p); if (f > 1) p.wm = f; else delete p.wm; p.ct = yearOf(s.T) + 3; p.wage = wageOf(p, t);
     p.mo = clamp100((p.mo == null ? 70 : p.mo) + 10);
     return null;
   }
@@ -1164,9 +1165,9 @@
     for (const id of myClubs(s).filter((x) => ids.includes(x))) {
       const t = s.teams[id]; if (!t) continue;
       const exp = t.players.filter((p) => p.ct != null && p.ct < y + (s.T % 52 < 26 ? 0 : 1));
-      // renovação automática: quem está satisfeito renova por 3 anos com o salário real; só o insatisfeito sai de graça
-      const out = exp.filter((p) => p.mo != null && p.mo < 25);
-      for (const p of exp.filter((q) => !out.includes(q))) { delete p.wm; p.ct = y + (s.T % 52 < 26 ? 2 : 3); p.wage = wageOf(p, t); s.notices = s.notices || []; s.notices.push(`🔄 ${p.name} renovou automaticamente com o ${t.name} até ${p.ct} (salário de R$ ${Math.round(p.wage / 12).toLocaleString("pt-BR")} por mês).`); }
+      // renovação automática de todos por 3 anos com o salário real (o insatisfeito cobra mais); ninguém sai de graça
+      const out = [];
+      for (const p of exp) { const f = unhappyFee(p); if (f > 1) p.wm = f; else delete p.wm; p.ct = y + (s.T % 52 < 26 ? 2 : 3); p.wage = wageOf(p, t); s.notices = s.notices || []; s.notices.push(`🔄 ${p.name} renovou automaticamente com o ${t.name} até ${p.ct} (salário de R$ ${Math.round(p.wage / 12).toLocaleString("pt-BR")} por mês${f > 1 ? `, ${Math.round((f - 1) * 100)}% a mais por estar insatisfeito` : ""}).`); }
       for (const p of out) {
         const pool = Object.values(s.teams).filter((x) => !x.local && !x.ext && !isMine(s, x.id) && x.lkey === t.lkey);
         const dest = pool.length ? pick(pool) : null;
