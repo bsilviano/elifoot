@@ -1148,7 +1148,7 @@
     }
     // propostas de outros clubes pelos meus jogadores
     s.bids = (s.bids || []).filter((b) => s.T - b.T <= 3 && isMine(s, b.cid));
-    if (s.bids.filter((b) => b.cid === cid).length < 2 && Math.random() < 0.07 + 0.08 * t.players.filter((p) => p.unh).length) {
+    if (false && s.bids.filter((b) => b.cid === cid).length < 2 && Math.random() < 0.07 + 0.08 * t.players.filter((p) => p.unh).length) {
       const top = t.players.slice().sort((a, b) => b.ov - a.ov).slice(0, 10), un = t.players.filter((p) => p.unh);
       const p = un.length && Math.random() < 0.6 ? pick(un) : pick(top);
       if (p && !s.bids.some((b) => b.pid === p.id)) {
@@ -1169,7 +1169,7 @@
     const t = s.teams[b.cid], buyer = s.teams[b.tid]; const i = t ? t.players.findIndex((p) => p.id === b.pid) : -1;
     s.bids = s.bids.filter((x) => x.id !== bid);
     if (i < 0 || !buyer) return "O jogador não está mais no elenco.";
-    if (t.players.length <= 18) return "Elenco mínimo de 18 jogadores.";
+    { const e = sellBlock(t, t.players[i]); if (e) return e; }
     const p = t.players[i]; t.players.splice(i, 1);
     const li = (t.lineup || []).indexOf(p.id); if (li >= 0) { t.lineup.splice(li, 1); t.lineup = autoLineup(t); }
     cashAdd(s, b.cid, b.price, `Venda: ${p.name} para o ${buyer.name}`);
@@ -1218,7 +1218,7 @@
         if (dest) { delete p.mo; delete p.unh; delete p.ct; delete p.wm; dest.players.push(p); dest.lineup = autoLineup(dest); }
         s.notices = s.notices || []; s.notices.push(`📄 O contrato de ${p.name} com o ${t.name} terminou e ele saiu de graça${dest ? " para o " + dest.name : ""}.`);
       }
-      while (t.players.length < 18) { const pos = ["DEF", "MID", "ATT", "DEF", "MID"][t.players.length % 5]; const q = mkPlayer(pos, Math.max(45, Math.round(ratings(t).ovr) - 12), ri(17, 19)); q.ct = y + 3; t.players.push(q); s.notices = s.notices || []; s.notices.push(`🌱 ${q.name} (${q.age} anos) subiu da base para o ${t.name}.`); }
+      while (t.players.length < 22 || t.players.filter((q) => q.pos === "GK").length < 2) { const pos = t.players.filter((q) => q.pos === "GK").length < 2 ? "GK" : ["DEF", "MID", "ATT", "DEF", "MID"][t.players.length % 5]; const q = mkPlayer(pos, Math.max(45, Math.round(ratings(t).ovr) - 12), ri(17, 19)); q.ct = y + 3; t.players.push(q); s.notices = s.notices || []; s.notices.push(`🌱 ${q.name} (${q.age} anos) subiu da base para o ${t.name}.`); }
       if (out.length) t.lineup = autoLineup(t);
     }
   }
@@ -1948,11 +1948,29 @@
     }
     return null;
   }
+  // Elenco mínimo: 22 jogadores, sendo pelo menos 2 goleiros
+  function sellBlock(u, p) {
+    if (u.players.length <= 22) return "Elenco mínimo de 22 jogadores.";
+    if (p && p.pos === "GK" && u.players.filter((q) => q.pos === "GK").length <= 2) return "O elenco precisa ter pelo menos 2 goleiros.";
+    return null;
+  }
+  // Caixa negativo: venda obrigatória. Sugere o jogador de menor valor que, vendido, deixa o caixa positivo.
+  function forcedSales(s) {
+    const out = [];
+    for (const cid of myClubs(s)) {
+      const cash = cid === s.user ? s.cash : (s.cashes || {})[cid] || 0; if (cash >= 0) continue;
+      const t = s.teams[cid], need = -cash;
+      const ok = t.players.filter((p) => !sellBlock(t, p)).sort((a, b) => a.value - b.value);
+      const sug = ok.find((p) => p.value >= need) || ok[ok.length - 1] || null;
+      out.push({ cid, name: t.name, cash, need, pid: sug ? sug.id : null, pname: sug ? sug.name : null, pval: sug ? sug.value : 0, covers: !!(sug && sug.value >= need) });
+    }
+    return out;
+  }
   function sell(s, pid) {
     const u = s.teams[s.user];
     const i = u.players.findIndex((p) => p.id === pid);
     if (i < 0) return "Jogador não encontrado.";
-    if (u.players.length <= 18) return "Elenco mínimo de 18 jogadores.";
+    { const e = sellBlock(u, u.players[i]); if (e) return e; }
     const p = u.players[i];
     s.cash += Math.round(p.value * 0.85); led(s, s.user, `Venda: ${p.name}`, Math.round(p.value * 0.85));
     u.players.splice(i, 1);
@@ -1972,7 +1990,7 @@
     const u = s.teams[s.user];
     const p = u.players.find((q) => q.id === pid);
     if (!p) return { err: "Jogador não encontrado." };
-    if (u.players.length <= 18) return { err: "Elenco mínimo de 18 jogadores." };
+    { const e = sellBlock(u, p); if (e) return { err: e }; }
     // Jogador de outro clube na vida real volta para o clube real dele; se na vida real é do meu time, qualquer clube pode comprar.
     const rc = (typeof globalThis !== "undefined" && globalThis.REALCLUB && globalThis.REALCLUB[String(p.name).toLowerCase()]) || null;
     if (rc && !rc.includes(u.name)) {
@@ -2007,7 +2025,7 @@
     const u = s.teams[s.user], buyer = s.teams[tid];
     const i = u.players.findIndex((q) => q.id === pid);
     if (i < 0 || !buyer) return "Negócio inválido.";
-    if (u.players.length <= 18) return "Elenco mínimo de 18 jogadores.";
+    { const e = sellBlock(u, u.players[i]); if (e) return e; }
     const p = u.players[i];
     s.cash += price; led(s, s.user, `Leilão: ${p.name}`, price);
     u.players.splice(i, 1);
@@ -2209,6 +2227,6 @@
     syncStad(s);
     return null;
   }
-  const api = { compGoal, boardInfo, acceptBid, rejectBid, renew, renewWage, ensureContracts, championOffers, simMatch, wageOf, calibrateWages, slotMap, liveNext, prestige, syncStad, ALTS, dupOffers, jobOffers, level, liveReposition, applyLeagues, clubCash, yearOf, startRound, liveStep, liveSub, liveTakePen, penProb, liveResolve, liveFinish, autoReorg, getStad, stadCost, upgradeStadium, autoStadium, clubRev, payroll, migrateFin, migrateOvr2, topScorers, topScorersComp, lookup, yearOf, bestFormation, avail, nextRoundClubs, myClubs, addClub, switchClub, dropClub, STATES, CONT, COUNTRIES, LEAGUES, LG, FORMATIONS, TACTICS, newGame, autoLineup, ratings, playRound, acceptOffer, market, buy, sell, auction, sellTo, applyUpdate, resetPid, migrateOvr, lineupPlayers, fixLineup, nextUserRound, sortTab, dateOf, userComps, userMatches };
+  const api = { forcedSales, sellBlock, compGoal, boardInfo, acceptBid, rejectBid, renew, renewWage, ensureContracts, championOffers, simMatch, wageOf, calibrateWages, slotMap, liveNext, prestige, syncStad, ALTS, dupOffers, jobOffers, level, liveReposition, applyLeagues, clubCash, yearOf, startRound, liveStep, liveSub, liveTakePen, penProb, liveResolve, liveFinish, autoReorg, getStad, stadCost, upgradeStadium, autoStadium, clubRev, payroll, migrateFin, migrateOvr2, topScorers, topScorersComp, lookup, yearOf, bestFormation, avail, nextRoundClubs, myClubs, addClub, switchClub, dropClub, STATES, CONT, COUNTRIES, LEAGUES, LG, FORMATIONS, TACTICS, newGame, autoLineup, ratings, playRound, acceptOffer, market, buy, sell, auction, sellTo, applyUpdate, resetPid, migrateOvr, lineupPlayers, fixLineup, nextUserRound, sortTab, dateOf, userComps, userMatches };
   if (typeof module !== "undefined") module.exports = api; else root.Game = api;
 })(typeof window !== "undefined" ? window : globalThis);
