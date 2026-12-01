@@ -506,7 +506,7 @@
     OFC: ["Nova Zelândia"],
   };
   const NT_BANNED = ["Rússia"]; // suspensa pela FIFA e pela UEFA desde 2022
-  const confOf = (n) => Object.keys(CONF).find((k) => CONF[k].includes(n)) || "UEFA";
+  const confOf = (n) => (SELEC && SELEC[n] && SELEC[n].conf) || Object.keys(CONF).find((k) => CONF[k].includes(n)) || "UEFA"; // confederação vem do Transfermarkt (elencos.json)
   function selNames() { return SELEC ? Object.keys(SELEC).filter((n) => !NT_BANNED.includes(n)).sort((a, b) => a.localeCompare(b, "pt-BR")) : []; }
   // Seleções que eu treino (pode ser mais de uma). Saves antigos tinham s.ntJob (uma só) e s.ntCall (uma convocação).
   function ntJobs(s) {
@@ -612,7 +612,7 @@
     }
     if (Y >= 2028 && Y % 4 === 0) {
       // Copa América: 10 da Conmebol + 6 convidados da Concacaf
-      const conv = ntPick(s, CONF.CONCACAF.filter((n) => all.includes(n)), 6);
+      const conv = ntPick(s, all.filter((n) => confOf(n) === "CONCACAF"), 6);
       mk("CAM", "Copa América", CONF.CONMEBOL.filter((n) => all.includes(n)).concat(conv), 4, [23.55, 24.25, 24.95], [["Quartas", 25.65], ["Semifinal", 26.35], ["Final", 27.05]]);
       // Eurocopa: 24 seleções (as classificadas nas Eliminatórias; sem elas, as mais fortes), 6 grupos, passam 2 por grupo e os 4 melhores terceiros
       const q = (s.natQ.EUR || {})[Y], eu = q && q.length >= 24 ? q.slice(0, 24).filter((n) => all.includes(n)) : ntPick(s, uefa, 24);
