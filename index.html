@@ -77,7 +77,7 @@ tr.me{background:color-mix(in srgb,var(--ac) 30%,transparent);font-weight:800}tr
 const PREFIX="elifoot:save:",SAVE1="Elifoot"; // um único save para todos os times
 let artCan=false,S=null,tab="jogo",msg="",mf={pos:"",q:"",any:true,min:1,max:null,afford:true,ord:"ovr",dir:-1},viewKey=null;
 const $=id=>document.getElementById(id);
-const VERSAO=287;
+const VERSAO=288;
 const moneyFull=n=>(n<0?"-":"")+"R$ "+Math.round(Math.abs(n)).toLocaleString("pt-BR");
 const money=moneyFull;
 const U=()=>S.teams[S.user];
@@ -242,7 +242,7 @@ function importSave(e){const f=e.target.files[0];if(!f)return;f.text().then(t=>{
 function exportSave(){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:"application/json"}));a.download="elifoot-"+U().name+".json";a.click()}
 
 let HISTV=false,HY=null,GALC=null;
-function setTab(t){tab=t;msg="";HISTV=false;FINH=false;render()}
+function setTab(t){tab=t;msg="";HISTV=false;FINH=false;NTCV=false;render()}
 function autoBest(u){if(u.fAuto===false)return false;const b=Game.bestFormation(u);const same=u.formation===b.f&&u.lineup.length===b.ids.length&&b.ids.every(i=>u.lineup.includes(i));if(same)return false;u.formation=b.f;u.lineup=b.ids;return true}
 function fixSP(){
   if(S&&S.teams&&S.teams[S.user]){const u=S.teams[S.user];if(Game.fixLineup(u)|autoBest(u))save()}
@@ -288,7 +288,7 @@ function render(){
   $("hS").innerHTML=(u.nt?`Seleção ${u.name} · ${u.conf==="UEFA"?"Europa":u.conf}`:`${Game.COUNTRIES[u.country].name} · ${(Object.values(S.comps).find(c=>c.key===u.lkey)||{name:""}).name||""}`)+(u.nt?"":`\n<span class="cx">Caixa ${moneyFull(S.cash)}</span>`)+`\n${Game.dateOf(S.T)} · <span style="opacity:.6;font-size:10px">versão ${VERSAO}</span>`;
   const tabs=[["jogo","Jogo"],["elenco","Elenco"],["tabela","Tabela"],["mercado","Mercado"],["art","Artilheiros"],["fin","Mais"]];
   $("nav").innerHTML=tabs.map(([k,n])=>`<button class="${tab===k?"on":""}" onclick="setTab('${k}')">${n}</button>`).join("");
-  $("app").innerHTML=({jogo:vJogo,elenco:vElenco,tabela:vTabela,mercado:vMercado,art:vArt,fin:vMais})[tab]();
+  $("app").innerHTML=({jogo:vJogo,elenco:()=>(U().nt?`<div class="card wide"><div class="row"><button class="p" onclick="convOpen()">📋 Convocação</button><span class="mut">Escolha de 23 a 26 jogadores (mínimo 3 goleiros).</span></div></div>`:"")+vElenco(),tabela:vTabela,mercado:vMercado,art:vArt,fin:vMais})[tab]();
   window.scrollTo(0,0);
 }
 
@@ -740,6 +740,8 @@ function galW(b){
   if(/^Copa do Mundo$/.test(b))return 10;
   if(/Mundial/.test(b))return 8;
   if(/^Copa América$/.test(b))return 6;
+  if(/^Eurocopa$/.test(b))return 8;
+  if(/^Liga das Nações$/.test(b))return 4;
   if(/^(Champions League|Libertadores)$/.test(b))return 7;
   if(/^(Série A|Premier League|La Liga|Serie A|Bundesliga|Ligue 1|Primeira Liga)$/.test(b)||/^Liga Profesional/.test(b))return 5;
   if(/^(Europa League|Sul-Americana)$/.test(b))return 4;
@@ -762,7 +764,7 @@ function vGal(){
     const me=H.some(x=>x.year===y&&x.club===best[0]&&galMine(x));
     const isNt=Object.values(S.teams).some(t=>t.nt&&t.name===best[0]);
     return `<div class="pl ${me?"in":""}"><span><b>${y}</b> · ${me?"<b>Você</b> · ":isNt?"":"técnico do "}<span style="color:${tcol(best[0])}">${best[0]}</span>${isNt?" (seleção)":""}<br><span class="mut" style="font-size:12px">${tt[best[0]].join(", ")}</span></span><span>${me?"⭐":""}</span></div>`}).join("");
-  h+=`<div class="card"><h2>Técnico do ano</h2>${tda||'<p class="mut">Sai no fim de cada temporada.</p>'}<p class="mut">Vai para o técnico do clube com os títulos mais importantes do ano (Copa do Mundo, Mundial, Champions, Copa América e Libertadores valem mais; depois as ligas nacionais, as outras copas continentais, as copas nacionais, a segunda divisão e os estaduais).</p></div>`;
+  h+=`<div class="card"><h2>Técnico do ano</h2>${tda||'<p class="mut">Sai no fim de cada temporada.</p>'}<p class="mut">Vai para o técnico do clube com os títulos mais importantes do ano (Copa do Mundo, Eurocopa, Mundial, Champions, Copa América e Libertadores valem mais; depois as ligas nacionais, as outras copas continentais, as copas nacionais, a segunda divisão e os estaduais).</p></div>`;
   // recordes dos meus clubes
   const R=S.rec||{},ids=Game.myClubs(S).filter(id=>R[id]).concat(Object.keys(R).map(Number).filter(id=>!Game.myClubs(S).includes(id)));
   const jg=g=>g?`${g.h} ${g.gh} x ${g.ga} ${g.a}<br><span class="mut" style="font-size:12px">${g.date.slice(0,10)} · ${g.comp}</span>`:'<span class="mut">ainda não houve</span>';
@@ -900,14 +902,41 @@ function ntCard(){
   const i=Game.ntInfo(S);if(!i.names.length)return `<div class="card"><h2>🌎 Seleção</h2><p class="mut">As convocações das seleções ainda não foram carregadas. Elas vêm com a atualização dos elencos.</p></div>`;
   const nt=i.job?Object.values(S.teams).find(t=>t.nt&&t.name===i.job):null;
   const nx=[];if(nt)for(const rd of S.q){const m=rd.fx.find(m=>m[0]===nt.id||m[1]===nt.id);if(m){nx.push(`${Game.dateOf(rd.T).slice(0,10)} · ${S.comps[rd.c]?S.comps[rd.c].name:""}: ${S.teams[m[0]].name} x ${S.teams[m[1]].name}`);if(nx.length>=1)break}}
-  return `<div class="card"><h2>🌎 Seleção</h2>${i.job?`<p>Você treina a seleção do(a) <b>${i.job}</b> junto com os seus clubes.${nx.length?`<br><span class="mut">Próximo jogo: ${nx[0]}</span>`:'<br><span class="mut">Sem jogo marcado. A Copa América é em 2028, 2032...; a Copa do Mundo em 2030, 2034...</span>'}</p>${S.user!==nt.id?`<button class="p" onclick="swClub(${nt.id})">Ver a seleção</button> `:""}<button class="s d" onclick="ntSet('')">Largar a seleção</button>`:'<p class="mut">Treine uma seleção junto com o clube. O elenco é a última convocação real (Transfermarkt), com o OVR que cada jogador tem no jogo. Seleção não compra, não vende e não tem salários.</p>'}
+  return `<div class="card"><h2>🌎 Seleção</h2>${i.job?`<p>Você treina a seleção do(a) <b>${i.job}</b> junto com os seus clubes.${nx.length?`<br><span class="mut">Próximo jogo: ${nx[0]}</span>`:'<br><span class="mut">Sem jogo marcado. Calendário: Eliminatórias europeias nos anos ímpares; Liga das Nações de setembro a novembro dos anos pares (fase final em junho); Copa América e Eurocopa em 2028, 2032...; Copa do Mundo em 2030, 2034...</span>'}</p><div class="row">${S.user!==nt.id?`<button class="p" onclick="swClub(${nt.id})">Ver a seleção</button>`:""}<button class="p" onclick="convOpen()">📋 Convocação</button><button class="s d" onclick="ntSet('')">Largar a seleção</button></div>`:'<p class="mut">Treine uma seleção junto com o clube. O elenco é a última convocação real (Transfermarkt), com o OVR que cada jogador tem no jogo. Seleção não compra, não vende e não tem salários.</p>'}
   <div class="row" style="margin-top:8px"><select id="ntSel" style="flex:1;min-width:0">${i.names.map(n=>`<option ${n===i.job?"selected":""}>${n}</option>`).join("")}</select><button class="p" onclick="ntSet($('ntSel').value)">${i.job?"Trocar":"Assumir"}</button></div>
   ${i.out&&i.job?`<p class="mut">A sua seleção não se classificou para a ${i.out.comp} ${i.out.y}.</p>`:""}</div>`;
+}
+// Convocação da minha seleção
+let NTCV=false,NTSEL=null,NTG="",NTQ="";
+const ckey=p=>(p.name+"|"+p.club).toLowerCase();
+function convOpen(){const P=Game.ntPool(S);if(!P)return;NTSEL=new Set(P.players.filter(p=>p.called).map(ckey));NTG="";NTCV=true;tab="fin";render();window.scrollTo(0,0)}
+function convTog(k){if(NTSEL.has(k))NTSEL.delete(k);else{if(NTSEL.size>=26){alert("O limite é de 26 convocados.");return}NTSEL.add(k)}render()}
+function convSave(real){let e;if(real)e=Game.ntCallSet(S,null);else{const P=Game.ntPool(S);e=Game.ntCallSet(S,P.players.filter(p=>NTSEL.has(ckey(p))).map(p=>({name:p.name,club:p.club})))}if(e){alert(e);return}NTCV=false;msg="Convocação confirmada.";save();render()}
+function vConv(){
+  const P=Game.ntPool(S);if(!P){NTCV=false;return vMais()}
+  const G={"":"Todos",GK:"Goleiros",DEF:"Defensores",MID:"Meio-campistas",ATT:"Atacantes"};
+  const sel=P.players.filter(p=>NTSEL.has(ckey(p))),gk=sel.filter(p=>p.pos==="GK").length;
+  const by={GK:0,DEF:0,MID:0,ATT:0};sel.forEach(p=>by[p.pos]++);
+  const nq=NTQ.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+  const all=P.players.filter(p=>(!NTG||p.pos===NTG)&&(!nq||(p.name+" "+p.club).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").includes(nq)));
+  const on=all.filter(p=>NTSEL.has(ckey(p))).sort((a,b)=>SPR[SPN(a)]-SPR[SPN(b)]||b.ov-a.ov),off=all.filter(p=>!NTSEL.has(ckey(p))).sort((a,b)=>b.ov-a.ov);
+  const l=on.concat(off.slice(0,120));
+  const ok=sel.length>=23&&sel.length<=26&&gk>=3;
+  return `<div class="card"><div class="row"><button class="s" onclick="NTCV=false;render()">← Voltar</button></div><h2 style="margin-top:8px">📋 Convocação: ${P.team}</h2>
+  <p><b class="${ok?"good":"bad"}">${sel.length}</b> de 23 a 26 · goleiros <b class="${gk>=3?"good":"bad"}">${gk}</b> (mínimo 3) · DEF ${by.DEF} · MEI ${by.MID} · ATA ${by.ATT}</p>
+  <p class="mut">${P.own?"Convocação feita por você.":"Hoje vale a última convocação real."} ⭐ = convocado na vida real.${P.hasNat?"":" Por enquanto só aparecem os convocados na vida real: os outros jogadores entram quando a rotina gravar a nacionalidade de todos (na recoleta de domingo)."}</p>
+  ${P.locked?`<p class="bad">A convocação está fechada durante a ${P.locked}.</p>`:""}
+  <div class="row">${Object.entries(G).map(([k,n])=>`<button class="${NTG===k?"p":"s"}" onclick="NTG='${k}';render()">${n}</button>`).join("")}</div>
+  <input placeholder="Buscar jogador ou clube" value="${NTQ.replace(/"/g,"&quot;")}" onchange="NTQ=this.value;render()" style="width:100%;margin-top:6px">
+  <p class="mut" style="margin:4px 0 0">${P.players.length} jogadores com esta nacionalidade. A lista mostra os convocados e os 120 melhores do filtro.</p>
+  <div class="row" style="margin-top:6px"><button class="p" ${ok&&!P.locked?"":"disabled"} onclick="convSave(false)">Confirmar convocação</button>${P.own?`<button class="s" ${P.locked?"disabled":""} onclick="convSave(true)">Voltar para a convocação real</button>`:""}</div></div>
+  <div class="card">${l.map(p=>{const k=ckey(p),on=NTSEL.has(k);return `<div class="pl ${on?"in":""}" onclick="${P.locked?"":`convTog('${k.replace(/'/g,"\\'")}')`}" style="cursor:pointer"><span class="pc">${SPN(p)}<br><span class="mut" style="font-size:11px">${p.age}a</span></span><span class="nm">${on?"✅":"⬜"} ${p.name}${p.real?" ⭐":""}<br><span class="mut" style="font-size:11px">${p.club}</span></span><span><b class="ovc">${p.ov}</b></span></div>`}).join("")||'<p class="mut">Nenhum jogador.</p>'}</div>`;
 }
 function ntSet(n){if(!n&&!confirm("Largar a seleção?"))return;const e=Game.takeNational(S,n);if(e)alert(e);save();render()}
 function ntOnly(t){return `<div class="card"><h2>Seleção ${U().name}</h2><p class="mut">${t}</p><div class="row">${Game.myClubs(S).map(id=>`<button class="p" onclick="swClub(${id})">Ir para o ${S.teams[id].name}</button>`).join("")}</div></div>`}
 function vMais(){
   if(FINH)return vFin();
+  if(NTCV)return vConv();
   if(U().nt)return ntOnly("Seleção não tem finanças, salários nem diretoria.")+ntCard();
   const u=U(),w=u.players.reduce((s,p)=>s+p.wage,0);
   return `<div class="elg mcg"><div class="mc"><div class="card"><h2>Finanças</h2><p>Caixa: <b>${moneyFull(S.cash)}</b><br>Receita anual estimada: ${money(Game.clubRev(u))} <span class="mut">(TV, patrocínio e bilheteria)</span><br>Folha mensal: ${money(Math.round(Game.payroll(u)/12))} <span class="mut">(paga uma vez por mês)</span><br>Torcida (estimada): ${(u.fans*1000).toLocaleString("pt-BR")}<br>Reputação: ${S.rep}/100</p><button class="s" onclick="FINH=true;render()">📒 Histórico financeiro</button></div>
