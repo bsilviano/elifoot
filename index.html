@@ -93,7 +93,7 @@ const SV=(()=>{const M=new Map();let db=null;
   }})();
 let artCan=false,S=null,tab="jogo",msg="",mf={pos:"",q:"",any:true,min:1,max:null,afford:true,ord:"ovr",dir:-1},viewKey=null;
 const $=id=>document.getElementById(id);
-const VERSAO=292;
+const VERSAO=293;
 const moneyFull=n=>(n<0?"-":"")+"R$ "+Math.round(Math.abs(n)).toLocaleString("pt-BR");
 const money=moneyFull;
 const U=()=>S.teams[S.user];
@@ -936,8 +936,10 @@ function ntDrop(n){if(!confirm("Largar a seleção "+n+"?"))return;Game.takeNati
 let NTCV=false,NTSEL=null,NTG="",NTP="",NTQ="",NTID=null;
 const ckey=p=>(p.name+"|"+p.club).toLowerCase();
 function convOpen(id){if(id==null)id=S.user;NTID=id;const P=Game.ntPool(S,id);if(!P)return;NTSEL=new Set(P.players.filter(p=>p.called).map(ckey));NTG="";NTP="";if(id===S.user){NTCV=false;tab="elenco"}else{NTCV=true;tab="fin"}render();window.scrollTo(0,0)}
-function convTog(k){if(NTSEL.has(k))NTSEL.delete(k);else{if(NTSEL.size>=26){alert("O limite é de 26 convocados.");return}NTSEL.add(k)}render()}
-function convSave(real){let e;if(real)e=Game.ntCallSet(S,NTID,null);else{const P=Game.ntPool(S,NTID);e=Game.ntCallSet(S,NTID,P.players.filter(p=>NTSEL.has(ckey(p))).map(p=>({name:p.name,club:p.club})))}if(e){alert(e);return}NTCV=false;NTSEL=null;msg="Convocação confirmada.";save();render()}
+function convLk(){const P=Game.ntPool(S,NTID);if(P&&P.locked){alert(P.locked);return true}return false}
+function convClear(){if(convLk())return;NTSEL.clear();render()}
+function convTog(k){if(convLk())return;if(NTSEL.has(k))NTSEL.delete(k);else{if(NTSEL.size>=26){alert("O limite é de 26 convocados.");return}NTSEL.add(k)}render()}
+function convSave(real){if(convLk())return;if(!real){const P=Game.ntPool(S,NTID),sel=P.players.filter(p=>NTSEL.has(ckey(p))),gk=sel.filter(p=>p.pos==="GK").length;if(sel.length<23||sel.length>26){alert(`Convoque de 23 a 26 jogadores (agora são ${sel.length}).`);return}if(gk<3){alert("Convoque pelo menos 3 goleiros.");return}}let e;if(real)e=Game.ntCallSet(S,NTID,null);else{const P=Game.ntPool(S,NTID);e=Game.ntCallSet(S,NTID,P.players.filter(p=>NTSEL.has(ckey(p))).map(p=>({name:p.name,club:p.club})))}if(e){alert(e);return}NTCV=false;NTSEL=null;msg="Convocação confirmada.";save();render()}
 // Na seleção, a aba Elenco já é a convocação
 function vConvTab(){if(NTID!==S.user||!NTSEL){const P=Game.ntPool(S,S.user);if(!P)return vElenco();NTID=S.user;NTSEL=new Set(P.players.filter(p=>p.called).map(ckey));NTG="";NTP="";NTQ=""}return vConv(true)}
 function vConv(emb){
@@ -953,13 +955,13 @@ function vConv(emb){
   return posResumo({players:sel})+`<div class="card">${emb?"":`<div class="row"><button class="s" onclick="NTCV=false;render()">← Voltar</button></div>`}<h2 style="margin-top:8px">📋 Convocação: ${P.team}</h2>
   <p><b class="${ok?"good":"bad"}">${sel.length}</b> de 23 a 26 · goleiros <b class="${gk>=3?"good":"bad"}">${gk}</b> (mínimo 3) · DEF ${by.DEF} · MEI ${by.MID} · ATA ${by.ATT}</p>
   <p class="mut">${P.own?"Convocação feita por você.":"Hoje vale a última convocação real."} ⭐ = convocado na vida real.${P.hasNat?"":" Por enquanto só aparecem os convocados na vida real: os outros jogadores entram quando a rotina gravar a nacionalidade de todos (na recoleta de domingo)."}</p>
-  ${P.locked?`<p class="bad">${P.locked}</p>`:(w=>w?`<p class="${w.open?"good":"mut"}">${w.open?`📋 Convocação aberta para a ${w.comp}: pode mudar até a véspera de ${Game.dateOf(w.T0).slice(0,10)}.`:`Próxima convocação: ${Game.dateOf(w.callT).slice(0,10)} (${w.comp}, jogos a partir de ${Game.dateOf(w.T0).slice(0,10)}). Você já pode preparar a lista.`}</p>`:'<p class="mut">Sem jogos marcados para esta seleção. Você já pode preparar a lista.</p>')(Game.ntCallNext(S,P.id))}
+  ${P.locked?`<p class="bad">${P.locked}</p>`:(w=>w?`<p class="${w.open?"good":"mut"}">${w.open?`📋 Convocação aberta (${w.comp}): pode mudar até a véspera de ${Game.dateOf(w.T0).slice(0,10)}.`:`Próxima convocação: ${Game.dateOf(w.callT).slice(0,10)} (${w.comp}, jogos a partir de ${Game.dateOf(w.T0).slice(0,10)}). Você já pode preparar a lista.`}</p>`:'<p class="mut">Sem jogos marcados para esta seleção. Você já pode preparar a lista.</p>')(Game.ntCallNext(S,P.id))}
   <div class="row"><select onchange="NTG=this.value;NTP='';render()" style="flex:1;min-width:0"><option value="">Todos os grupos</option>${Object.keys(MGRP).map(g=>`<option ${NTG===g?"selected":""}>${g}</option>`).join("")}</select>
   <select onchange="NTP=this.value;render()" style="flex:1;min-width:0"><option value="">Todas as posições</option>${["GOL","LD","LE","ZAG","VOL","ME","MD","MC","MEI","PD","PE","SA","CA"].filter(x=>!NTG||MGRP[NTG].includes(x)).map(x=>`<option ${NTP===x?"selected":""}>${x}</option>`).join("")}</select></div>
   <input placeholder="Buscar jogador ou clube" value="${NTQ.replace(/"/g,"&quot;")}" onchange="NTQ=this.value;render()" style="width:100%;margin-top:6px">
   <p class="mut" style="margin:4px 0 0">${P.players.length} jogadores com esta nacionalidade. A lista mostra os convocados e os 120 melhores do filtro.</p>
-  <div class="row" style="margin-top:6px"><button class="p" ${ok&&!P.locked?"":"disabled"} onclick="convSave(false)">Confirmar convocação</button><button class="s" ${P.locked?"disabled":""} onclick="NTSEL.clear();render()">Desconvocar todos</button>${P.own?`<button class="s" ${P.locked?"disabled":""} onclick="convSave(true)">Voltar para a convocação real</button>`:""}</div></div>
-  <div class="card">${l.map(p=>{const k=ckey(p),on=NTSEL.has(k);return `<div class="pl ${on?"in":""}" onclick="${P.locked?"":`convTog('${k.replace(/'/g,"\\'")}')`}" style="cursor:pointer"><span class="pc">${SPN(p)}<br><span class="mut" style="font-size:11px">${p.age}a</span></span><span class="nm">${on?"✅":"⬜"} ${p.name}${p.real?" ⭐":""}<br><span class="mut" style="font-size:11px">${p.club}</span></span><span><b class="ovc">${p.ov}</b></span></div>`}).join("")||'<p class="mut">Nenhum jogador.</p>'}</div>`;
+  <div class="row" style="margin-top:6px"><button class="p" onclick="convSave(false)">Confirmar convocação</button><button class="s" onclick="convClear()">Desconvocar todos</button>${P.own?`<button class="s" ${P.locked?"disabled":""} onclick="convSave(true)">Voltar para a convocação real</button>`:""}</div></div>
+  <div class="card">${l.map(p=>{const k=ckey(p),on=NTSEL.has(k);return `<div class="pl ${on?"in":""}" onclick="convTog('${k.replace(/'/g,"\\'")}')" style="cursor:pointer"><span class="pc">${SPN(p)}<br><span class="mut" style="font-size:11px">${p.age}a</span></span><span class="nm">${on?"✅":"⬜"} ${p.name}${p.real?" ⭐":""}${p.inj>0?` <span class="bad">🚑 ${p.inj}</span>`:""}<br><span class="mut" style="font-size:11px">${p.club}</span></span><span><b class="ovc">${p.ov}</b></span></div>`}).join("")||'<p class="mut">Nenhum jogador.</p>'}</div>`;
 }
 function ntSet(n){if(!n)return;const e=Game.takeNational(S,n);if(e)alert(e);save();render()}
 function ntOnly(t){return `<div class="card"><h2>Seleção ${U().name}</h2><p class="mut">${t}</p><div class="row">${Game.myClubs(S).map(id=>`<button class="p" onclick="swClub(${id})">Ir para o ${S.teams[id].name}</button>`).join("")}</div></div>`}

@@ -528,7 +528,7 @@
       const e = src ? null : (s.ext || []).find((x) => k(x.name) === k(q.name));
       const b = src ? src.p : e, age = (b && b.age) || q.age || 25, sp = (b && b.sp) || q.sp;
       const ov = b ? b.ov : Math.max(1, ovFromValue(q.value || 300000, age, sp));
-      return { id: PID++, name: q.name, pos: (b && b.pos) || q.pos, sp, ov, of: ov, age, value: (b && b.value) || q.value || 0, wage: 0, club: src ? src.t.name : q.club, cg: (b && b.cg) || 0, nt: 1 };
+      return { id: PID++, name: q.name, pos: (b && b.pos) || q.pos, sp, ov, of: ov, age, value: (b && b.value) || q.value || 0, wage: 0, club: src ? src.t.name : q.club, cg: (b && b.cg) || 0, nt: 1, inj: (b && b.inj) || 0 };
     });
   }
   const ntPower = (ps) => { const o = ps.map((p) => p.ov).sort((a, b) => b - a).slice(0, 14); return o.reduce((a, b) => a + b, 0) / Math.max(1, o.length); };
@@ -588,6 +588,16 @@
         addRounds(s, c, fx, fx.map((_, r) => B + QWIN[r]));
       }
     }
+    // Eliminatórias sul-americanas da Copa (10 seleções, turno e returno, 18 rodadas em dois anos; 6 vagas diretas)
+    if (Y >= 2028 && Y % 4 === 0) {
+      const nm = "Eliminatórias sul-americanas da Copa " + Y + "/" + String(Y + 1).slice(2), sa = CONF.CONMEBOL.filter((n) => all.includes(n));
+      if (sa.length === 10 && !natHas(s, "SAQ", nm) && now < B + 11.6) {
+        const ids = sa.map((n) => ntTeam(s, n).id), groups = [shuffle(ids.slice())];
+        const c = newComp(s, "SAQ", nm, ids, "ntq", { groups, nat: true, prize: 0, cont: true, target: "CMUSA", ty: Y + 2, slots: 6 });
+        const fx = natRounds(groups), W = [11.9, 12.35, 35.9, 36.35, 40.9, 41.35, 45.9, 46.35].concat(QWIN.map((x) => 52 + x));
+        addRounds(s, c, fx, fx.map((_, r) => B + W[r]));
+      }
+    }
     // Liga das Nações (ano par): Liga A (16 mais fortes, a fase final em junho do ano seguinte) e Liga B (as 16 seguintes)
     if (Y >= 2028 && Y % 2 === 0) {
       const rk = ntPick(s, uefa, 32), tag = Y + "/" + String(Y + 1).slice(2);
@@ -610,15 +620,40 @@
     }
     if (Y >= 2030 && (Y - 2030) % 4 === 0) { // Copa do Mundo com 48 seleções: UEFA 16 (das Eliminatórias europeias), CAF 9, AFC 8, Conmebol 6, Concacaf 6, OFC 1 e 2 da repescagem
       const Q = { UEFA: 16, CAF: 9, AFC: 8, CONMEBOL: 6, CONCACAF: 6, OFC: 1 }, got = [], qe = (s.natQ.CMU || {})[Y];
-      for (const cf of Object.keys(Q)) got.push(...(cf === "UEFA" && qe && qe.length >= 16 ? qe.slice(0, 16).filter((n) => all.includes(n)) : ntPick(s, all.filter((n) => confOf(n) === cf), Q[cf])));
+      const qs = (s.natQ.CMUSA || {})[Y];
+      for (const cf of Object.keys(Q)) got.push(...(cf === "UEFA" && qe && qe.length >= 16 ? qe.slice(0, 16).filter((n) => all.includes(n)) : cf === "CONMEBOL" && qs && qs.length >= 6 ? qs.slice(0, 6).filter((n) => all.includes(n)) : ntPick(s, all.filter((n) => confOf(n) === cf), Q[cf])));
       got.push(...ntPick(s, all.filter((n) => !got.includes(n) && confOf(n) !== "UEFA"), 2));
       mk("CMU", "Copa do Mundo", got, 12, [23.55, 24.2, 24.85], [["16 avos de final", 25.5], ["Oitavas", 26.1], ["Quartas", 26.7], ["Semifinal", 27.3], ["Final", 27.9]], 8);
     }
     s.q.sort((a, b) => a.T - b.T);
+    ntFriendlies(s, Y);
+  }
+  // Amistosos: nas datas Fifa em que a minha seleção não tem jogo oficial, 2 amistosos contra seleções de força parecida
+  function ntFriendlies(s, Y) {
+    if (!SELEC) return;
+    const B = 52 * (Y - START_YEAR), rk = ntRank(s);
+    for (const id of ntJobs(s)) {
+      const t = s.teams[id], cid = "AMI_" + id, nm = "Amistosos " + Y + " · " + t.name;
+      const busy = (T) => s.q.some((rd) => Math.abs(rd.T - T) < 1.2 && rd.fx.some((m) => m[0] === id || m[1] === id));
+      const my = rk.indexOf(t.name), near = rk.filter((n) => n !== t.name && Math.abs(rk.indexOf(n) - my) <= 12);
+      const add = [];
+      for (let w = 0; w < QWIN.length; w += 2) {
+        const T1 = B + QWIN[w] + 0.05, T2 = B + QWIN[w + 1] + 0.05;
+        if (T1 < s.T + 0.5 || busy(T1) || busy(T2)) continue;
+        const [o1, o2] = shuffle(near.slice()).slice(0, 2);
+        if (!o1 || !o2) continue;
+        add.push([T1, [ntTeam(s, o1).id, id]], [T2, [id, ntTeam(s, o2).id]]);
+      }
+      if (!add.length) continue;
+      let c = s.comps[cid];
+      if (!c || c.name !== nm || c.done) c = newComp(s, cid, nm, [id], "ntf", { nat: true, prize: 0, cont: true });
+      for (const [T, [h, a]] of add) { for (const x of [h, a]) if (!c.ids.includes(x)) { c.ids.push(x); c.tab[x] = Object.assign(emptyRow(), { cr: "EN" }); } s.q.push({ T, c: cid, k: "tab", fx: [[h, a]] }); c.R++; }
+      s.q.sort((a, b) => a.T - b.T);
+    }
   }
   // Fim das Eliminatórias: classificados por grupo (1º e 2º; depois os melhores 3º e 4º, até completar as vagas)
   function natQualEnd(s, c) {
-    const byPos = [[], [], [], [], []];
+    const byPos = Array.from({ length: Math.max(...c.groups.map((g) => g.length)) }, () => []);
     c.groups.forEach((g) => sortTab(g, c.tab).forEach((id, i) => byPos[i] && byPos[i].push(id)));
     let out = [];
     for (const lst of byPos) { const r = sortTab(lst, c.tab); if (out.length + r.length <= c.slots) out = out.concat(r); else { out = out.concat(r.slice(0, c.slots - out.length)); break; } }
@@ -637,7 +672,7 @@
   function natCatchup(s) {
     if (!SELEC || !s.teams) return;
     createNatCups(s, yearOf(s.T));
-    for (const k of ["CAM", "CMU", "EUR", "EUQ", "WCQ", "NLA", "NLB"]) { const c = s.comps[k]; if (c && !c.done && c.rDone === 0) ntRefresh(s, c.ids); }
+    for (const k of ["CAM", "CMU", "EUR", "EUQ", "WCQ", "NLA", "NLB", "SAQ"]) { const c = s.comps[k]; if (c && !c.done && c.rDone === 0) ntRefresh(s, c.ids); }
   }
   // Assumir uma seleção (soma às que já treino) ou largar uma (drop = true)
   function takeNational(s, name, drop) {
@@ -652,7 +687,7 @@
     if (s.free) return "Você precisa estar num clube.";
     if (!s.clubs || !s.clubs.length) s.clubs = [s.user];
     const t = ntTeam(s, name);
-    if (!jobs.includes(t.id)) s.ntJobs = jobs.concat(t.id);
+    if (!jobs.includes(t.id)) { s.ntJobs = jobs.concat(t.id); try { ntFriendlies(s, yearOf(s.T)); } catch (e) {} }
     s.ntOffers = (s.ntOffers || []).filter((o) => o.name !== name);
     return null;
   }
@@ -666,24 +701,36 @@
     if (T0 == null) return { open: false, none: true };
     const c = s.comps[cid], lead = /^(CAM|CMU|EUR)(_K)?$/.test(cid) ? 4 : 1.5;
     const hl = (s.hist || {})[id] || [], last = hl.length ? hl[hl.length - 1].T : -99, mid = T0 - last < 2;
-    return { open: !mid && s.T >= T0 - lead, mid, callT: T0 - lead, T0, comp: c ? c.name.replace(/ \(mata-mata\)$/, "") : "" };
+    return { open: !mid && s.T >= T0 - lead, mid, callT: T0 - lead, T0, comp: c ? c.name.replace(/ \(mata-mata\)$/, "").replace(/ · .*$/, "") : "" };
   }
   function ntLocked(s, id) {
     if (id == null) return null;
     const w = ntCallWin(s, id);
-    if (w.mid) return `A convocação está fechada durante a ${w.comp}.`;
+    if (w.mid) return `A convocação está fechada durante esta data Fifa (${w.comp}).`;
     return null; // fora das datas Fifa a lista pode ser preparada; no dia da convocação vem o aviso
   }
   // Aviso no dia da convocação (uma vez por data Fifa ou torneio)
+  // Jogadores da seleção acompanham o clube: OVR, idade e lesão (quem se machucou no clube chega machucado)
+  function ntSync(s, ids) {
+    const k = (x) => String(x || "").toLowerCase(), idx = {};
+    for (const t of Object.values(s.teams)) if (!t.nt) for (const p of t.players) idx[k(p.name) + "|" + k(t.name)] = p;
+    for (const p of s.ext || []) idx[k(p.name) + "|" + k(p.club)] = p;
+    for (const id of ids) { const t = s.teams[id]; if (!t || !t.nt) continue;
+      for (const p of t.players) { const c = idx[k(p.name) + "|" + k(p.club)]; if (!c) continue; p.ov = c.ov; p.age = c.age; p.inj = Math.max(c.inj || 0, 0); } }
+  }
   function ntCallTick(s, res) {
     if (s.free) return;
-    s.ntCallN = s.ntCallN || {};
-    for (const id of ntJobs(s)) {
+    s.ntCallN = s.ntCallN || {}; s.ntCallL = s.ntCallL || {};
+    const jobs = ntJobs(s); if (jobs.length) ntSync(s, jobs);
+    const say = (msg) => { s.notices = s.notices || []; s.notices.push(msg); if (res && res.notes) res.notes.push(`<span class="warn">${msg}</span>`); };
+    for (const id of jobs) {
       const w = ntCallWin(s, id); if (!w.open) continue;
-      const key = id + "|" + w.T0; if (s.ntCallN[id] === key) continue; s.ntCallN[id] = key;
-      const msg = `📋 Dia de convocação da seleção ${s.teams[id].name}: ${w.comp}, jogos a partir de ${dateOf(w.T0).slice(0, 10)}. Faça a convocação em Mais > Seleções até a véspera do primeiro jogo.`;
-      s.notices = s.notices || []; s.notices.push(msg);
-      if (res && res.notes) res.notes.push(`<span class="warn">${msg}</span>`);
+      const t = s.teams[id], key = id + "|" + w.T0;
+      if (s.ntCallN[id] !== key) { s.ntCallN[id] = key;
+        say(`📋 Dia de convocação da seleção ${t.name}: ${w.comp}, jogos a partir de ${dateOf(w.T0).slice(0, 10)}. Faça a convocação em Mais > Seleções até a véspera do primeiro jogo.`); }
+      if (s.T >= w.T0 - 1 && s.ntCallL[id] !== key) { s.ntCallL[id] = key; // último aviso: até uma semana antes do primeiro jogo, com os lesionados da lista
+        const inj = t.players.filter((p) => p.inj > 0).map((p) => `${p.name} (${p.inj} jogo${p.inj > 1 ? "s" : ""})`);
+        say(`⏰ Último dia para mexer na convocação da seleção ${t.name}: jogos a partir de ${dateOf(w.T0).slice(0, 10)} (${w.comp}). ${inj.length ? "Lesionados na lista: " + inj.join(", ") + "." : "Nenhum convocado lesionado."}`); }
     }
   }
   function ntCallNext(s, id) { const w = ntCallWin(s, id); return w.none || w.mid ? null : { callT: w.callT, T0: w.T0, comp: w.comp, open: w.open }; }
@@ -691,7 +738,7 @@
   function ntPool(s, id) {
     const t = ntTeamOf(s, id); if (!t) return null;
     const N = t.name, k = (x) => String(x || "").toLowerCase(), out = [], seen = new Set();
-    const add = (p, club, real) => { const key = k(p.name) + "|" + k(club); if (seen.has(key)) return; seen.add(key); out.push({ name: p.name, club, pos: p.pos, sp: p.sp, ov: p.ov, age: p.age, value: p.value || 0, real: !!real }); };
+    const add = (p, club, real) => { const key = k(p.name) + "|" + k(club); if (seen.has(key)) return; seen.add(key); out.push({ name: p.name, club, pos: p.pos, sp: p.sp, ov: p.ov, age: p.age, value: p.value || 0, real: !!real, inj: p.inj || 0 }); };
     const realN = new Set(((SELEC && SELEC[N] && SELEC[N].players) || []).map((q) => k(q.name)));
     for (const x of Object.values(s.teams)) if (!x.nt) for (const p of x.players) if (p.nat === N || p.nat2 === N) add(p, x.name, realN.has(k(p.name)));
     for (const p of s.ext || []) if (p.nat === N || p.nat2 === N) add(p, p.club, realN.has(k(p.name)));
@@ -1304,6 +1351,7 @@
         break;
       }
       case "ntq": { c.done = true; natQualEnd(s, c); break; }
+      case "ntf": { c.done = true; break; }
       case "ntg": { c.done = true; natLeagueEnd(s, c); break; }
       case "euS": {
         c.done = true;
