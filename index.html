@@ -69,15 +69,15 @@ tr.me{background:color-mix(in srgb,var(--ac) 30%,transparent);font-weight:800}tr
 <header><div class="hl"><span id="crest"></span><b id="hT">Meu Elifoot</b></div><div class="hr"><span id="flag"></span><span id="hS"></span></div></header>
 <main id="app"></main>
 <nav id="nav"></nav>
-<script src="clubs.js?v=279"></script>
-<script src="game.js?v=279"></script>
-<script src="campo.js?v=279"></script>
-<script src="campo3d.js?v=279"></script>
+<script src="clubs.js?v=280"></script>
+<script src="game.js?v=280"></script>
+<script src="campo.js?v=280"></script>
+<script src="campo3d.js?v=280"></script>
 <script>
 const PREFIX="elifoot:save:",SAVE1="Elifoot"; // um único save para todos os times
 let artCan=false,S=null,tab="jogo",msg="",mf={pos:"",q:"",any:true,min:1,max:null,afford:true,ord:"ovr",dir:-1},viewKey=null;
 const $=id=>document.getElementById(id);
-const VERSAO=279;
+const VERSAO=280;
 const moneyFull=n=>(n<0?"-":"")+"R$ "+Math.round(Math.abs(n)).toLocaleString("pt-BR");
 const money=moneyFull;
 const U=()=>S.teams[S.user];
@@ -658,6 +658,8 @@ function vTabela(){
   const c=S.comps[id],kc=S.comps[id+"_K"],T=kc||c; // copas com fase de grupos/liga + mata-mata aparecem como uma competição só
   let h=`<div class="card wide"><select onchange="viewKey=this.value;render()" style="width:100%">${compOpts(id)}</select></div>`;
   const mi=mineIds();
+  {const gs=Game.myClubs(S).map(cid=>[cid,Game.compGoal(S,cid,c)]).filter(x=>x[1]);
+    if(gs.length)h+=`<div class="card wide"><h2>🎯 Meta da Diretoria</h2>${gs.map(([cid,g])=>{const col=g.conf>=60?"#2e9d55":g.conf>=35?"#e0a800":"#d33";return `<div class="pl"><span>${Game.myClubs(S).length>1?`<span class="mut">${S.teams[cid].name}:</span> `:""}<b>${g.txt}</b>${g.now?` <span class="mut">· agora em ${g.now}º</span>`:""}</span><span class="mut" style="font-size:12px">confiança <b style="color:${col}">${g.conf}%</b></span></div>`}).join("")}</div>`}
   {const names=[c.name,kc&&kc.name].filter(Boolean),rows=[],ult=[];
     // só os times que jogaram a última rodada/fase desta competição (eliminados em fases anteriores somem)
     const dnum=d=>{const m=String(d||"").match(/(\d{2})\/(\d{2})\/(\d{4})/);return m?Date.UTC(+m[3],m[2]-1,+m[1]):0},fase=e=>/ · /.test(e.comp)?e.comp.split(" · ").pop():"";

@@ -1073,6 +1073,21 @@
     }
     return g;
   }
+  // Meta da diretoria em qualquer competição (liga: posição; copa: até onde chegar), pela força do elenco entre os participantes
+  function compGoal(s, cid, c) {
+    if (!c || !c.ids || !c.ids.includes(cid)) return null;
+    const L = leagueOf(s, cid);
+    if (L && L.id === c.id) return boardInfo(s, cid);
+    const n = c.ids.length, exp = byStrength(s, c.ids).indexOf(cid) + 1, conf = Math.round((s.conf || {})[cid] == null ? 60 : s.conf[cid]);
+    if ((c.after === "lg" || c.after === "arG") && c.tab) {
+      let txt; if (exp === 1) txt = "Ser campeão"; else if (exp <= 3) txt = `Terminar entre os ${exp + 1} primeiros`; else if (exp > n - 5) txt = "Não ser rebaixado"; else txt = `Terminar até o ${Math.min(n - 4, exp + 2)}º lugar`;
+      let now = null; if (c.tab[cid] && c.tab[cid].p > 0) now = sortTab(c.ids, c.tab).indexOf(cid) + 1;
+      return { txt, comp: c.name, conf, now };
+    }
+    const r = exp / n;
+    const txt = exp === 1 ? "Ser campeão" : r <= 0.125 ? "Chegar à final" : r <= 0.25 ? "Chegar à semifinal" : r <= 0.5 ? "Chegar às quartas de final" : "Passar da primeira fase";
+    return { txt, comp: c.name, conf, now: null };
+  }
   function boardInfo(s, cid) { const g = boardGoal(s, cid); if (!g) return null; const c = leagueOf(s, cid); let pos = null; if (c && c.tab[cid] && c.tab[cid].p > 0) pos = sortTab(c.ids, c.tab).indexOf(cid) + 1; return { ...g, conf: Math.round((s.conf || {})[cid] == null ? 60 : s.conf[cid]), now: pos }; }
   function boardFire(s, res, cid, why) {
     if (!isMine(s, cid)) return;
@@ -2161,6 +2176,6 @@
     syncStad(s);
     return null;
   }
-  const api = { boardInfo, acceptBid, rejectBid, renew, renewWage, ensureContracts, championOffers, simMatch, wageOf, calibrateWages, slotMap, liveNext, prestige, syncStad, ALTS, dupOffers, jobOffers, level, liveReposition, applyLeagues, clubCash, yearOf, startRound, liveStep, liveSub, liveTakePen, penProb, liveResolve, liveFinish, autoReorg, getStad, stadCost, upgradeStadium, autoStadium, clubRev, payroll, migrateFin, migrateOvr2, topScorers, topScorersComp, lookup, yearOf, bestFormation, avail, nextRoundClubs, myClubs, addClub, switchClub, dropClub, STATES, CONT, COUNTRIES, LEAGUES, LG, FORMATIONS, TACTICS, newGame, autoLineup, ratings, playRound, acceptOffer, market, buy, sell, auction, sellTo, applyUpdate, resetPid, migrateOvr, lineupPlayers, fixLineup, nextUserRound, sortTab, dateOf, userComps, userMatches };
+  const api = { compGoal, boardInfo, acceptBid, rejectBid, renew, renewWage, ensureContracts, championOffers, simMatch, wageOf, calibrateWages, slotMap, liveNext, prestige, syncStad, ALTS, dupOffers, jobOffers, level, liveReposition, applyLeagues, clubCash, yearOf, startRound, liveStep, liveSub, liveTakePen, penProb, liveResolve, liveFinish, autoReorg, getStad, stadCost, upgradeStadium, autoStadium, clubRev, payroll, migrateFin, migrateOvr2, topScorers, topScorersComp, lookup, yearOf, bestFormation, avail, nextRoundClubs, myClubs, addClub, switchClub, dropClub, STATES, CONT, COUNTRIES, LEAGUES, LG, FORMATIONS, TACTICS, newGame, autoLineup, ratings, playRound, acceptOffer, market, buy, sell, auction, sellTo, applyUpdate, resetPid, migrateOvr, lineupPlayers, fixLineup, nextUserRound, sortTab, dateOf, userComps, userMatches };
   if (typeof module !== "undefined") module.exports = api; else root.Game = api;
 })(typeof window !== "undefined" ? window : globalThis);
