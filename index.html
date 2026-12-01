@@ -77,7 +77,7 @@ tr.me{background:color-mix(in srgb,var(--ac) 30%,transparent);font-weight:800}tr
 const PREFIX="elifoot:save:",SAVE1="Elifoot"; // um único save para todos os times
 let artCan=false,S=null,tab="jogo",msg="",mf={pos:"",q:"",any:true,min:1,max:null,afford:true,ord:"ovr",dir:-1},viewKey=null;
 const $=id=>document.getElementById(id);
-const VERSAO=285;
+const VERSAO=286;
 const moneyFull=n=>(n<0?"-":"")+"R$ "+Math.round(Math.abs(n)).toLocaleString("pt-BR");
 const money=moneyFull;
 const U=()=>S.teams[S.user];
@@ -240,7 +240,7 @@ async function go(){
 function importSave(e){const f=e.target.files[0];if(!f)return;f.text().then(t=>{S=JSON.parse(t);Game.resetPid(S);Game.migrateOvr(S);save();render()})}
 function exportSave(){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:"application/json"}));a.download="elifoot-"+U().name+".json";a.click()}
 
-let HISTV=false,HY=null;
+let HISTV=false,HY=null,GALC=null;
 function setTab(t){tab=t;msg="";HISTV=false;FINH=false;render()}
 function autoBest(u){if(u.fAuto===false)return false;const b=Game.bestFormation(u);const same=u.formation===b.f&&u.lineup.length===b.ids.length&&b.ids.every(i=>u.lineup.includes(i));if(same)return false;u.formation=b.f;u.lineup=b.ids;return true}
 function fixSP(){
@@ -654,6 +654,7 @@ function tbl(c,ids,hl){
   +(zn?`<div style="display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;margin-top:6px">${zn.leg.map(([col,pos,lab])=>`<span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${col};margin-right:4px"></span>${pos}: ${lab}</span>`).join("")}</div>${zn.note?`<div class="mut" style="font-size:11px;margin-top:4px">${zn.note}</div>`:""}`:"");
 }
 function vTabela(){
+  if(HISTV==="gal")return vGal();
   if(HISTV)return vHist();
   let id=viewKey&&S.comps[viewKey]?viewKey:null;
   if(!id){const mine=Object.values(S.comps).filter(c=>!c.done&&c.ids.includes(S.user));const all=Object.values(S.comps).filter(c=>c.ids&&c.ids.includes(S.user)&&!c.id.endsWith("_K"));
@@ -694,7 +695,7 @@ function vTabela(){
     (S.q||[]).filter(rd=>cids.includes(rd.c)&&rd.fx&&rd.fx.length).forEach(rd=>{const k=rd.T+"|"+(rd.n||"");const g=byT[k]=byT[k]||{T:rd.T,n:rd.n||"",fx:[]};g.fx.push(...rd.fx)});
     const rds=Object.values(byT).sort((x,y)=>x.T-y.T).slice(0,3);
     if(rds.length)h+=`<div class="card wide"><h2>📅 Calendário — Próximos Jogos</h2><div class="calg">${rds.map(r=>`<div style="margin-top:10px;break-inside:avoid"><div class="mut" style="font-size:13px;font-weight:700;margin-bottom:2px">${Game.dateOf(r.T)}${r.n?" · "+r.n:""}</div>${r.fx.slice().sort((x,y)=>(mi.includes(y[0])||mi.includes(y[1])?1:0)-(mi.includes(x[0])||mi.includes(x[1])?1:0)).map(m=>{const my=mi.includes(m[0])||mi.includes(m[1]);return `<div style="display:grid;grid-template-columns:1fr 18px 1fr;gap:6px;align-items:center;padding:3px 0;border-bottom:1px solid var(--line);font-size:14px;${my?"font-weight:800;background:rgba(255,209,102,.12)":""}"><span style="text-align:right">${mi.includes(m[0])?`<span style="color:var(--acc,#2f6fd6)">★ ${S.teams[m[0]].name}</span>`:S.teams[m[0]].name}</span><span class="mut" style="text-align:center">x</span><span style="text-align:left">${mi.includes(m[1])?`<span style="color:var(--acc,#2f6fd6)">${S.teams[m[1]].name} ★</span>`:S.teams[m[1]].name}</span></div>`}).join("")}</div>`).join("")}</div></div>`}
-  return h+`<div class="card wide"><button class="p" style="width:100%" onclick="HISTV=true;HY=null;render()">📅 Histórico e próximos jogos</button></div>`;
+  return h+`<div class="card wide"><div class="row"><button class="p" style="flex:1" onclick="HISTV=true;HY=null;render()">📅 Histórico e próximos jogos</button><button class="p" style="flex:1" onclick="HISTV='gal';render()">🏆 Galeria e recordes</button></div></div>`;
 }
 
 
@@ -731,6 +732,50 @@ function bracket(c,T,mi){
   return `<div class="card wide"><h2>${c.name} — Mata-mata</h2><p class="mut" style="margin:0 0 6px;font-size:12px">${T.mode==="tree"||T.mode==="uefa"?"Os vencedores de cada par de confrontos (mesmo bloco) se enfrentam na fase seguinte.":"Sorteio livre a cada fase."}</p><div class="brk${desk?" has2":""}"><img src="data:," alt="" style="display:none" onerror="this.parentNode.scrollLeft=1e5;this.remove()">${stages.map(col).join("")}${champ}</div>${desk}</div>`;
 }
 
+// Galeria e recordes: títulos dos meus clubes, técnico do ano, recordes dos meus clubes e do save, campeões de cada competição.
+function galBase(n){return String(n).replace(/\s*\d{4}(\/\d{2})?/,"").replace(/\s*\(.*\)/,"").trim()}
+function galW(b){
+  if(/Mundial/.test(b))return 8;
+  if(/^(Champions League|Libertadores)$/.test(b))return 7;
+  if(/^(Série A|Premier League|La Liga|Serie A|Bundesliga|Ligue 1|Primeira Liga)$/.test(b)||/^Liga Profesional/.test(b))return 5;
+  if(/^(Europa League|Sul-Americana)$/.test(b))return 4;
+  if(/^(Copa do Brasil|Conference League)$/.test(b))return 3;
+  if(/^(Série B|Championship|2\. Bundesliga|Ligue 2|Serie B|Segunda División|Liga Portugal 2|Primera Nacional)$/.test(b))return 2;
+  return 1;
+}
+function galMine(h){return h.m!=null?!!h.m:Game.myClubs(S).some(id=>S.teams[id].name===h.club)}
+function vGal(){
+  const H=(S.honors||[]).map(h=>({...h,b:galBase(h.cup)})),y0=Game.yearOf(S.T);
+  const back=`<div class="card"><div class="row"><button class="s" onclick="HISTV=false;render()">← Tabela</button><button class="s" onclick="HISTV=true;HY=null;render()">📅 Histórico</button></div><h2 style="margin-top:8px">🏆 Galeria e recordes</h2></div>`;
+  // sala de troféus
+  const mine=H.filter(galMine).sort((a,b)=>b.year-a.year||galW(b.b)-galW(a.b));
+  const byClub={};mine.forEach(h=>(byClub[h.club]=byClub[h.club]||[]).push(h));
+  let h=back+`<div class="card"><h2>Sala de troféus</h2>${mine.length?`<p><b>${mine.length}</b> título${mine.length>1?"s":""} como técnico.</p>`+Object.entries(byClub).map(([c,l])=>`<p style="margin:8px 0 2px"><b style="color:${tcol(c)}">${c}</b> <span class="mut">(${l.length})</span></p>`+l.map(x=>`<div class="pl"><span>🏆 ${x.b}</span><span class="mut">${x.year}</span></div>`).join("")).join(""):'<p class="mut">Nenhum título ainda. Os títulos que você ganhar (estaduais, ligas, copas e continentais) aparecem aqui.</p>'}</div>`;
+  // técnico do ano
+  const years=[...new Set(H.map(x=>x.year))].filter(y=>y<y0).sort((a,b)=>b-a);
+  const tda=years.map(y=>{const sc={},tt={};H.filter(x=>x.year===y).forEach(x=>{sc[x.club]=(sc[x.club]||0)+galW(x.b);(tt[x.club]=tt[x.club]||[]).push(x.b);if(galMine(x))sc[x.club]+=0.01});
+    const best=Object.entries(sc).sort((a,b)=>b[1]-a[1])[0];if(!best)return "";
+    const me=H.some(x=>x.year===y&&x.club===best[0]&&galMine(x));
+    return `<div class="pl ${me?"in":""}"><span><b>${y}</b> · ${me?"<b>Você</b> · ":"técnico do "}<span style="color:${tcol(best[0])}">${best[0]}</span><br><span class="mut" style="font-size:12px">${tt[best[0]].join(", ")}</span></span><span>${me?"⭐":""}</span></div>`}).join("");
+  h+=`<div class="card"><h2>Técnico do ano</h2>${tda||'<p class="mut">Sai no fim de cada temporada.</p>'}<p class="mut">Vai para o técnico do clube com os títulos mais importantes do ano (Mundial, Champions e Libertadores valem mais; depois as ligas nacionais, as outras copas continentais, as copas nacionais, a segunda divisão e os estaduais).</p></div>`;
+  // recordes dos meus clubes
+  const R=S.rec||{},ids=Game.myClubs(S).filter(id=>R[id]).concat(Object.keys(R).map(Number).filter(id=>!Game.myClubs(S).includes(id)));
+  const jg=g=>g?`${g.h} ${g.gh} x ${g.ga} ${g.a}<br><span class="mut" style="font-size:12px">${g.date.slice(0,10)} · ${g.comp}</span>`:'<span class="mut">ainda não houve</span>';
+  h+=`<div class="card"><h2>Recordes dos meus clubes</h2>${ids.length?ids.map(id=>{const r=R[id],t=S.teams[id];if(!t)return "";const ap=r.j?Math.round((r.v*3+r.e)/(r.j*3)*100):0;
+    return `<p style="margin:10px 0 2px"><b style="color:${tcol(t.name)}">${t.name}</b></p><div class="pl"><span>Jogos</span><span><b>${r.j}</b> · ${r.v}V ${r.e}E ${r.d}D · ${ap}%</span></div><div class="pl"><span>Gols</span><span>${r.gp} pró · ${r.gc} contra</span></div><div class="pl"><span>Maior vitória</span><span style="text-align:right">${jg(r.bw)}</span></div><div class="pl"><span>Maior derrota</span><span style="text-align:right">${jg(r.bl)}</span></div><div class="pl"><span>Maior invencibilidade</span><span><b>${r.unM}</b> jogo${r.unM===1?"":"s"}${r.un?` <span class="mut">(atual ${r.un})</span>`:""}</span></div><div class="pl"><span>Maior sequência de vitórias</span><span><b>${r.wsM}</b>${r.ws?` <span class="mut">(atual ${r.ws})</span>`:""}</span></div>`}).join(""):'<p class="mut">Os recordes começam a contar no próximo jogo.</p>'}</div>`;
+  // recordes do save
+  const top=Game.topScorers(S,"all",100000).filter(e=>e.jogo>0).sort((a,b)=>b.jogo-a.jogo).slice(0,10);
+  const cnt={};H.forEach(x=>{if(galW(x.b)>=3)cnt[x.club]=(cnt[x.club]||0)+1});
+  const champs=Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,10);
+  h+=`<div class="card"><h2>Recordes do jogo</h2>${S.recS?`<div class="pl"><span>Mais gols numa temporada</span><span style="text-align:right"><b>${S.recS.g}</b> · ${S.recS.n}<br><span class="mut" style="font-size:12px">${S.recS.c} · ${S.recS.y}</span></span></div>`:""}
+  <p style="margin:10px 0 2px"><b>Maiores artilheiros</b> <span class="mut">(gols feitos no jogo)</span></p>${top.length?top.map((e,i)=>`<div class="pl ${e.mine?"in":""}"><span><b>${i+1}º</b> ${e.n}<br><span class="mut">${e.c}</span></span><span><b>${e.jogo}</b></span></div>`).join(""):'<p class="mut">Ainda não houve gols.</p>'}
+  <p style="margin:10px 0 2px"><b>Maiores campeões</b> <span class="mut">(ligas nacionais, copas nacionais e continentais)</span></p>${champs.length?champs.map(([c,n],i)=>`<div class="pl"><span><b>${i+1}º</b> <span style="color:${tcol(c)}">${c}</span></span><span><b>${n}</b> título${n>1?"s":""}</span></div>`).join(""):'<p class="mut">Nenhum título decidido ainda.</p>'}</div>`;
+  // campeões por competição
+  const bases=[...new Set(H.map(x=>x.b))].sort((a,b)=>galW(b)-galW(a)||a.localeCompare(b,"pt"));
+  const sel=GALC&&bases.includes(GALC)?GALC:bases[0];
+  h+=`<div class="card"><h2>Campeões</h2>${bases.length?`<select onchange="GALC=this.value;render()" style="width:100%">${bases.map(b=>`<option ${b===sel?"selected":""}>${b}</option>`).join("")}</select>`+H.filter(x=>x.b===sel).sort((a,b)=>b.year-a.year).map(x=>`<div class="pl ${galMine(x)?"in":""}"><span>${x.year}</span><span style="color:${tcol(x.club)}">${x.club}</span></div>`).join(""):'<p class="mut">Nenhuma competição terminou ainda.</p>'}<p class="mut">Ligas nacionais contam a partir desta versão; copas e estaduais já vinham sendo guardados.</p></div>`;
+  return h;
+}
 function vHist(){
   const u=U(),y0=Game.yearOf(S.T),hl=((S.hist||{})[S.user]||[]);
   const years=[...new Set(hl.map(x=>x.y).concat([y0]))].sort((a,b)=>b-a);
@@ -746,7 +791,7 @@ function vHist(){
     return `<div class="pl"><span class="pc"><span class="mut">${x.date.slice(0,5)}<br><span style="font-size:11px">${(x.date.match(/\((.+)\)/)||["",""])[1]}</span></span></span><span class="nm"><span style="color:${tcol(x.h)}">${x.h}</span> x <span style="color:${tcol(x.a)}">${x.a}</span><br><span class="mut" style="font-size:11px">${x.comp}${x.home?" · em casa":" · fora"}</span></span><span class="rt" style="min-width:64px;justify-content:flex-end">${res}</span></div>`};
   const last=past[past.length-1],next=fut[0];
   const big=(t,x,played)=>`<div class="card" style="border-color:var(--ac)"><p class="mut" style="margin:0 0 4px">${t}</p>${x?`<div class="mrow" style="font-size:18px">${tbox(x.h)} <span>${played?x.gh+" x "+x.ga:"x"}</span> ${tbox(x.a)}</div><p class="mut" style="text-align:center;margin:2px 0">${x.date} · ${x.comp}${x.home?" · em casa":" · fora"}</p>`:`<p class="mut">${played?"Nenhum jogo disputado ainda nesta temporada.":"Nenhum jogo marcado."}</p>`}</div>`;
-  let h=`<div class="card"><div class="row"><button class="s" onclick="HISTV=false;render()">← Tabela</button><select onchange="HY=+this.value;render()" style="flex:1">${years.map(a=>`<option value="${a}" ${a===y?"selected":""}>Temporada ${a}</option>`).join("")}</select></div><h2 style="margin-top:8px">${u.name}</h2></div>`;
+  let h=`<div class="card"><div class="row"><button class="s" onclick="HISTV=false;render()">← Tabela</button><button class="s" onclick="HISTV='gal';render()">🏆</button><select onchange="HY=+this.value;render()" style="flex:1">${years.map(a=>`<option value="${a}" ${a===y?"selected":""}>Temporada ${a}</option>`).join("")}</select></div><h2 style="margin-top:8px">${u.name}</h2></div>`;
   h+=big("Último jogo",last,true)+(y===y0?big("Próximo jogo",next,false):"");
   const all=past.map(x=>row(x,true)).concat(fut.map((x,i)=>(i===0?`<div id="nxt">`:"")+row(x,false)+(i===0?`</div>`:"")));
   h+=`<div class="card"><h2>Jogos da temporada ${y}</h2>${all.length?all.join(""):'<p class="mut">Sem jogos.</p>'}<p class="mut">Mata-matas futuros aparecem quando o confronto é definido.</p></div>`;

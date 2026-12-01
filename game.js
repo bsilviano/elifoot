@@ -785,6 +785,7 @@
       const e = s.scorers[k] || (s.scorers[k] = { n: nm, c: team.name, g: 0, sy: y, sg: 0 });
       if (e.sy !== y) { e.sy = y; e.sg = 0; }
       e.g++; e.sg++;
+      if (!s.recS || e.sg > s.recS.g) s.recS = { n: nm, c: team.name, g: e.sg, y };
       if (c) { // gols por campeonato (reinicia a cada edição)
         const cid = c.id.replace(/_K$/, ""), bc = s.comps[cid] || c;
         e.cs = e.cs || {};
@@ -846,6 +847,7 @@
         s.hist = s.hist || {}; const hl = (s.hist[tm.id] = s.hist[tm.id] || []);
         hl.push({ y: yearOf(rd.T), T: rd.T, date: dateOf(rd.T), comp: c.name + (rd.n ? " \u00b7 " + rd.n : ""), h: H.name, a: A.name, gh: r.gh, ga: r.ga, home: tm === H });
         if (hl.length > 400) hl.splice(0, hl.length - 400);
+        try { recUpd(s, tm.id, hl, tm === H ? r.gh : r.ga, tm === H ? r.ga : r.gh); } catch (e) {}
       }
       if (!silent && (isMine(s, h) || isMine(s, a))) res.reports.push({ cid: c.id, comp: c.name + (rd.n ? " · " + rd.n : ""), date: dateOf(rd.T), home: H.name, away: A.name, ...r });
     }
@@ -857,6 +859,25 @@
       c.rDone++;
       if (c.rDone >= c.R) finishComp(s, c, res, silent);
     } else koCheck(s, c, res, silent);
+  }
+  // Recordes de cada clube meu (galeria): totais, maior vitória e derrota, invencibilidade e sequência de vitórias.
+  function recUpd(s, id, hl, gf, gc) {
+    s.rec = s.rec || {};
+    let R = s.rec[id];
+    const add = (R, x, gf, gc) => {
+      R.j++; R.gp += gf; R.gc += gc;
+      if (gf > gc) { R.v++; R.ws++; R.un++; } else if (gf === gc) { R.e++; R.ws = 0; R.un++; } else { R.d++; R.ws = 0; R.un = 0; }
+      R.wsM = Math.max(R.wsM, R.ws); R.unM = Math.max(R.unM, R.un);
+      const g = { gf, gc, h: x.h, a: x.a, gh: x.gh, ga: x.ga, date: x.date, comp: x.comp };
+      if (gf > gc && (!R.bw || gf - gc > R.bw.gf - R.bw.gc || (gf - gc === R.bw.gf - R.bw.gc && gf > R.bw.gf))) R.bw = g;
+      if (gf < gc && (!R.bl || gc - gf > R.bl.gc - R.bl.gf || (gc - gf === R.bl.gc - R.bl.gf && gc > R.bl.gc))) R.bl = g;
+    };
+    if (!R) { // primeira vez: monta com o histórico que o save já tem
+      R = s.rec[id] = { j: 0, v: 0, e: 0, d: 0, gp: 0, gc: 0, ws: 0, wsM: 0, un: 0, unM: 0, bw: null, bl: null };
+      hl.forEach((x) => add(R, x, x.home ? x.gh : x.ga, x.home ? x.ga : x.gh));
+      return;
+    }
+    add(R, hl[hl.length - 1], gf, gc);
   }
   function koCheck(s, c, res, silent) {
     for (const t of c.ties) {
@@ -885,7 +906,7 @@
         finishComp(s, c, res, silent, true);
       } else if (c.si >= c.plan.length) {
         c.champion = alive[0];
-        s.honors.push({ year: yearOf(s.T), cup: c.name, club: s.teams[alive[0]].name });
+        s.honors.push({ year: yearOf(s.T), cup: c.name, club: s.teams[alive[0]].name, m: isMine(s, alive[0]) ? 1 : 0 });
         if (!silent) { const ft = c.ties.find((t) => t.w === alive[0]); res.notes.push(`<b>${c.name}</b>: campeão ${s.teams[alive[0]].name}` + (ft && ft.pens ? ` — final empatada em ${ft.agg[0]} x ${ft.agg[1]} no agregado; decidida nos pênaltis${ft.pk ? ` (${ft.pk[0]} x ${ft.pk[1]})` : ""}` : "")); }
         finishComp(s, c, res, silent, true);
       } else startStage(s, c, nextPairs(s, c, wins, alive));
@@ -918,6 +939,7 @@
         c.done = true;
         const final = sortTab(c.ids, c.tab);
         s.final[c.key] = final; s.rank[c.key] = final;
+        if (final.length && c.tab[final[0]] && c.tab[final[0]].p > 0) s.honors.push({ year: yearOf(s.T), cup: c.name, club: s.teams[final[0]].name, m: isMine(s, final[0]) ? 1 : 0, lg: 1 });
         if (!silent && c.ids.includes(s.user)) endOfSeasonUser(s, c, final, res);
         checkRollover(s, c.country, res, silent);
         break;
