@@ -93,7 +93,7 @@ const SV=(()=>{const M=new Map();let db=null;
   }})();
 let artCan=false,S=null,tab="jogo",msg="",mf={pos:"",q:"",any:true,min:1,max:null,afford:true,ord:"ovr",dir:-1},viewKey=null;
 const $=id=>document.getElementById(id);
-const VERSAO=291;
+const VERSAO=292;
 const moneyFull=n=>(n<0?"-":"")+"R$ "+Math.round(Math.abs(n)).toLocaleString("pt-BR");
 const money=moneyFull;
 const U=()=>S.teams[S.user];
@@ -304,7 +304,7 @@ function render(){
   $("hS").innerHTML=(u.nt?`Seleção ${u.name} · ${u.conf==="UEFA"?"Europa":u.conf}`:`${Game.COUNTRIES[u.country].name} · ${(Object.values(S.comps).find(c=>c.key===u.lkey)||{name:""}).name||""}`)+(u.nt?"":`\n<span class="cx">Caixa ${moneyFull(S.cash)}</span>`)+`\n${Game.dateOf(S.T)} · <span style="opacity:.6;font-size:10px">versão ${VERSAO}</span>`;
   const tabs=[["jogo","Jogo"],["elenco","Elenco"],["tabela","Tabela"],["mercado","Mercado"],["art","Artilheiros"],["fin","Mais"]];
   $("nav").innerHTML=tabs.map(([k,n])=>`<button class="${tab===k?"on":""}" onclick="setTab('${k}')">${n}</button>`).join("");
-  $("app").innerHTML=({jogo:vJogo,elenco:()=>(U().nt?`<div class="card wide"><div class="row"><button class="p" onclick="convOpen(S.user)">📋 Convocação</button><span class="mut">Escolha de 23 a 26 jogadores (mínimo 3 goleiros).</span></div></div>`:"")+vElenco(),tabela:vTabela,mercado:vMercado,art:vArt,fin:vMais})[tab]();
+  $("app").innerHTML=({jogo:vJogo,elenco:()=>U().nt?vConvTab():vElenco(),tabela:vTabela,mercado:vMercado,art:vArt,fin:vMais})[tab]();
   window.scrollTo(0,0);
 }
 
@@ -935,10 +935,12 @@ function ntDrop(n){if(!confirm("Largar a seleção "+n+"?"))return;Game.takeNati
 // Convocação da minha seleção
 let NTCV=false,NTSEL=null,NTG="",NTP="",NTQ="",NTID=null;
 const ckey=p=>(p.name+"|"+p.club).toLowerCase();
-function convOpen(id){if(id==null)id=S.user;NTID=id;const P=Game.ntPool(S,id);if(!P)return;NTSEL=new Set(P.players.filter(p=>p.called).map(ckey));NTG="";NTP="";NTCV=true;tab="fin";render();window.scrollTo(0,0)}
+function convOpen(id){if(id==null)id=S.user;NTID=id;const P=Game.ntPool(S,id);if(!P)return;NTSEL=new Set(P.players.filter(p=>p.called).map(ckey));NTG="";NTP="";if(id===S.user){NTCV=false;tab="elenco"}else{NTCV=true;tab="fin"}render();window.scrollTo(0,0)}
 function convTog(k){if(NTSEL.has(k))NTSEL.delete(k);else{if(NTSEL.size>=26){alert("O limite é de 26 convocados.");return}NTSEL.add(k)}render()}
-function convSave(real){let e;if(real)e=Game.ntCallSet(S,NTID,null);else{const P=Game.ntPool(S,NTID);e=Game.ntCallSet(S,NTID,P.players.filter(p=>NTSEL.has(ckey(p))).map(p=>({name:p.name,club:p.club})))}if(e){alert(e);return}NTCV=false;msg="Convocação confirmada.";save();render()}
-function vConv(){
+function convSave(real){let e;if(real)e=Game.ntCallSet(S,NTID,null);else{const P=Game.ntPool(S,NTID);e=Game.ntCallSet(S,NTID,P.players.filter(p=>NTSEL.has(ckey(p))).map(p=>({name:p.name,club:p.club})))}if(e){alert(e);return}NTCV=false;NTSEL=null;msg="Convocação confirmada.";save();render()}
+// Na seleção, a aba Elenco já é a convocação
+function vConvTab(){if(NTID!==S.user||!NTSEL){const P=Game.ntPool(S,S.user);if(!P)return vElenco();NTID=S.user;NTSEL=new Set(P.players.filter(p=>p.called).map(ckey));NTG="";NTP="";NTQ=""}return vConv(true)}
+function vConv(emb){
   const P=Game.ntPool(S,NTID);if(!P){NTCV=false;return vMais()}
   const G={"":"Todos",GK:"Goleiros",DEF:"Defensores",MID:"Meio-campistas",ATT:"Atacantes"};
   const sel=P.players.filter(p=>NTSEL.has(ckey(p))),gk=sel.filter(p=>p.pos==="GK").length;
@@ -948,7 +950,7 @@ function vConv(){
   const on=all.filter(p=>NTSEL.has(ckey(p))).sort((a,b)=>b.ov-a.ov||SPR[SPN(a)]-SPR[SPN(b)]),off=all.filter(p=>!NTSEL.has(ckey(p))).sort((a,b)=>b.ov-a.ov);
   const l=on.concat(off.slice(0,120));
   const ok=sel.length>=23&&sel.length<=26&&gk>=3;
-  return posResumo({players:sel})+`<div class="card"><div class="row"><button class="s" onclick="NTCV=false;render()">← Voltar</button></div><h2 style="margin-top:8px">📋 Convocação: ${P.team}</h2>
+  return posResumo({players:sel})+`<div class="card">${emb?"":`<div class="row"><button class="s" onclick="NTCV=false;render()">← Voltar</button></div>`}<h2 style="margin-top:8px">📋 Convocação: ${P.team}</h2>
   <p><b class="${ok?"good":"bad"}">${sel.length}</b> de 23 a 26 · goleiros <b class="${gk>=3?"good":"bad"}">${gk}</b> (mínimo 3) · DEF ${by.DEF} · MEI ${by.MID} · ATA ${by.ATT}</p>
   <p class="mut">${P.own?"Convocação feita por você.":"Hoje vale a última convocação real."} ⭐ = convocado na vida real.${P.hasNat?"":" Por enquanto só aparecem os convocados na vida real: os outros jogadores entram quando a rotina gravar a nacionalidade de todos (na recoleta de domingo)."}</p>
   ${P.locked?`<p class="bad">${P.locked}</p>`:(w=>w?`<p class="${w.open?"good":"mut"}">${w.open?`📋 Convocação aberta para a ${w.comp}: pode mudar até a véspera de ${Game.dateOf(w.T0).slice(0,10)}.`:`Próxima convocação: ${Game.dateOf(w.callT).slice(0,10)} (${w.comp}, jogos a partir de ${Game.dateOf(w.T0).slice(0,10)}). Você já pode preparar a lista.`}</p>`:'<p class="mut">Sem jogos marcados para esta seleção. Você já pode preparar a lista.</p>')(Game.ntCallNext(S,P.id))}
