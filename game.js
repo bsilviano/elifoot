@@ -671,10 +671,8 @@
   function ntLocked(s, id) {
     if (id == null) return null;
     const w = ntCallWin(s, id);
-    if (w.open) return null;
-    if (w.none) return "Sem jogos marcados para esta seleção: a convocação abre uns 10 dias antes da próxima data Fifa.";
     if (w.mid) return `A convocação está fechada durante a ${w.comp}.`;
-    return `A próxima convocação abre em ${dateOf(w.callT)} (${w.comp}, jogos a partir de ${dateOf(w.T0).slice(0, 10)}).`;
+    return null; // fora das datas Fifa a lista pode ser preparada; no dia da convocação vem o aviso
   }
   // Aviso no dia da convocação (uma vez por data Fifa ou torneio)
   function ntCallTick(s, res) {
@@ -688,6 +686,7 @@
       if (res && res.notes) res.notes.push(`<span class="warn">${msg}</span>`);
     }
   }
+  function ntCallNext(s, id) { const w = ntCallWin(s, id); return w.none || w.mid ? null : { callT: w.callT, T0: w.T0, comp: w.comp, open: w.open }; }
   function ntCallOpen(s) { return ntJobs(s).map((id) => ({ id, name: s.teams[id].name, ...ntCallWin(s, id) })).filter((w) => w.open); }
   function ntPool(s, id) {
     const t = ntTeamOf(s, id); if (!t) return null;
@@ -2526,6 +2525,6 @@
     syncStad(s);
     return null;
   }
-  const api = { ntCallWin, ntOfferAnswer, ntInvites, ntPool, ntCallSet, ntLocked, takeNational, ntInfo, ntRefresh, coachIds, setSelecoes, createNatCups, forcedSales, sellBlock, compGoal, boardInfo, acceptBid, rejectBid, renew, renewWage, ensureContracts, championOffers, simMatch, wageOf, calibrateWages, slotMap, liveNext, prestige, syncStad, ALTS, dupOffers, jobOffers, level, liveReposition, applyLeagues, clubCash, yearOf, startRound, liveStep, liveSub, liveTakePen, penProb, liveResolve, liveFinish, autoReorg, getStad, stadCost, upgradeStadium, autoStadium, clubRev, payroll, migrateFin, migrateOvr2, topScorers, topScorersComp, lookup, yearOf, bestFormation, avail, nextRoundClubs, myClubs, addClub, switchClub, dropClub, STATES, CONT, COUNTRIES, LEAGUES, LG, FORMATIONS, TACTICS, newGame, autoLineup, ratings, playRound, acceptOffer, market, buy, sell, auction, sellTo, applyUpdate, resetPid, migrateOvr, lineupPlayers, fixLineup, nextUserRound, sortTab, dateOf, userComps, userMatches };
+  const api = { ntCallNext, ntCallWin, ntOfferAnswer, ntInvites, ntPool, ntCallSet, ntLocked, takeNational, ntInfo, ntRefresh, coachIds, setSelecoes, createNatCups, forcedSales, sellBlock, compGoal, boardInfo, acceptBid, rejectBid, renew, renewWage, ensureContracts, championOffers, simMatch, wageOf, calibrateWages, slotMap, liveNext, prestige, syncStad, ALTS, dupOffers, jobOffers, level, liveReposition, applyLeagues, clubCash, yearOf, startRound, liveStep, liveSub, liveTakePen, penProb, liveResolve, liveFinish, autoReorg, getStad, stadCost, upgradeStadium, autoStadium, clubRev, payroll, migrateFin, migrateOvr2, topScorers, topScorersComp, lookup, yearOf, bestFormation, avail, nextRoundClubs, myClubs, addClub, switchClub, dropClub, STATES, CONT, COUNTRIES, LEAGUES, LG, FORMATIONS, TACTICS, newGame, autoLineup, ratings, playRound, acceptOffer, market, buy, sell, auction, sellTo, applyUpdate, resetPid, migrateOvr, lineupPlayers, fixLineup, nextUserRound, sortTab, dateOf, userComps, userMatches };
   if (typeof module !== "undefined") module.exports = api; else root.Game = api;
 })(typeof window !== "undefined" ? window : globalThis);
