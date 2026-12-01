@@ -69,15 +69,15 @@ tr.me{background:color-mix(in srgb,var(--ac) 30%,transparent);font-weight:800}tr
 <header><div class="hl"><span id="crest"></span><b id="hT">Meu Elifoot</b></div><div class="hr"><span id="flag"></span><span id="hS"></span></div></header>
 <main id="app"></main>
 <nav id="nav"></nav>
-<script src="clubs.js?v=275"></script>
-<script src="game.js?v=275"></script>
-<script src="campo.js?v=275"></script>
-<script src="campo3d.js?v=275"></script>
+<script src="clubs.js?v=276"></script>
+<script src="game.js?v=276"></script>
+<script src="campo.js?v=276"></script>
+<script src="campo3d.js?v=276"></script>
 <script>
 const PREFIX="elifoot:save:",SAVE1="Elifoot"; // um único save para todos os times
 let artCan=false,S=null,tab="jogo",msg="",mf={pos:"",q:"",any:true,min:1,max:null,afford:true,ord:"ovr",dir:-1},viewKey=null;
 const $=id=>document.getElementById(id);
-const VERSAO=275;
+const VERSAO=276;
 const moneyFull=n=>(n<0?"-":"")+"R$ "+Math.round(Math.abs(n)).toLocaleString("pt-BR");
 const money=moneyFull;
 const U=()=>S.teams[S.user];
@@ -812,9 +812,11 @@ function closeTeam(){TEAMV=null;const el=document.getElementById("tpage");if(el)
 function teamBuy(id){const e=Game.buy(S,id);if(e){alert(e);return}save();if(!LIVE)render();refreshTeam()}
 document.addEventListener("click",ev=>{const a=ev.target.closest&&ev.target.closest("a.tlink");if(!a||!S)return;ev.preventDefault();ev.stopPropagation();TEAMV=a.dataset.team;showTeam()},true);
 document.addEventListener("keydown",ev=>{if(ev.key==="Escape"&&TEAMV)closeTeam()});
-// Dinheiro em todo o jogo: positivo em azul, negativo em vermelho (pinta os textos "R$ ..." depois de cada tela)
-function colorMoney(root){if(!root)return;const re=/[+\-−]?\s?R\$\s?-?[\d.,]+(?:\s?(?:bi|mi|mil)\b)?/g;const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode(n){const p=n.parentElement;if(!p||!n.nodeValue||n.nodeValue.indexOf("R$")<0||p.closest("script,style,option,select,textarea,.mny,.bad,.good,svg"))return NodeFilter.FILTER_REJECT;return NodeFilter.FILTER_ACCEPT}});const ns=[];while(w.nextNode())ns.push(w.currentNode);
-  for(const n of ns){const t=n.nodeValue;re.lastIndex=0;let m,last=0,frag=null;while((m=re.exec(t))){const v=m[0],neg=/[-−]/.test(v),zero=!/[1-9]/.test(v);if(zero)continue;frag=frag||document.createDocumentFragment();frag.appendChild(document.createTextNode(t.slice(last,m.index)));const sp=document.createElement("span");sp.className="mny";sp.style.whiteSpace="nowrap";sp.style.color=neg?"#ff6b6b":"#4da3ff";sp.textContent=v;frag.appendChild(sp);last=m.index+v.length}
+// fundo claro ou escuro atrás de um elemento (sobe até achar uma cor de fundo não transparente)
+function bgLight(el){for(let e=el;e&&e.nodeType===1;e=e.parentElement){let c="";try{c=getComputedStyle(e).backgroundColor}catch(x){}const m=c&&c.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/);if(m&&(m[4]===undefined||+m[4]>0.3)){return (0.299*m[1]+0.587*m[2]+0.114*m[3])>150}}return !matchMedia("(prefers-color-scheme: dark)").matches}
+// Dinheiro em todo o jogo: positivo em azul, negativo em vermelho (azul/vermelho escuros em fundo claro e claros em fundo escuro) (pinta os textos "R$ ..." depois de cada tela)
+function colorMoney(root){if(!root)return;const re=/[+\-−]?\s?R\$\s?-?[\d.,]+(?:\s?(?:bi|mi|mil)\b)?/g;const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode(n){const p=n.parentElement;if(!p||!n.nodeValue||n.nodeValue.indexOf("R$")<0||p.closest("script,style,option,select,textarea,button,.mny,.bad,.good,svg"))return NodeFilter.FILTER_REJECT;return NodeFilter.FILTER_ACCEPT}});const ns=[];while(w.nextNode())ns.push(w.currentNode);
+  for(const n of ns){const t=n.nodeValue;re.lastIndex=0;let m,last=0,frag=null;while((m=re.exec(t))){const v=m[0],neg=/[-−]/.test(v),zero=!/[1-9]/.test(v);if(zero)continue;frag=frag||document.createDocumentFragment();frag.appendChild(document.createTextNode(t.slice(last,m.index)));const sp=document.createElement("span");sp.className="mny";sp.style.whiteSpace="nowrap";const lt=bgLight(n.parentElement);sp.style.color=neg?(lt?"#b71c1c":"#ff6b6b"):(lt?"#0b3d91":"#4da3ff");sp.textContent=v;frag.appendChild(sp);last=m.index+v.length}
     if(frag){frag.appendChild(document.createTextNode(t.slice(last)));const par=n.parentNode;let d="";try{d=getComputedStyle(par).display}catch(e){}if(/flex|grid/.test(d)){const box=document.createElement("span");box.className="mnyw";box.appendChild(frag);par.replaceChild(box,n)}else par.replaceChild(frag,n)}}}
 try{let _r2=0;const _ob2=new MutationObserver(()=>{if(_r2)return;_r2=requestAnimationFrame(()=>{_r2=0;_ob2.disconnect();try{colorMoney(document.body)}catch(e){}_ob2.observe(document.body,{childList:true,subtree:true,characterData:true})})});_ob2.observe(document.body,{childList:true,subtree:true,characterData:true});colorMoney(document.body)}catch(e){}
 try{const _app=document.getElementById("app");if(_app){let _raf=0,_ob=new MutationObserver(()=>{if(_raf)return;_raf=requestAnimationFrame(()=>{_raf=0;_ob.disconnect();try{linkTeams(_app)}catch(e){}_ob.observe(_app,{childList:true,subtree:true,characterData:true})})});_ob.observe(_app,{childList:true,subtree:true,characterData:true});linkTeams(_app)}}catch(e){}
