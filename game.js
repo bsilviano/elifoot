@@ -1150,11 +1150,12 @@
     const y = yearOf(s.T);
     for (const id of myClubs(s)) for (const p of (s.teams[id] || { players: [] }).players) if (p.ct == null) p.ct = y + ri(0, 3);
   }
-  function renewCost(p) { return 1.15 + (p.mo != null && p.mo >= 75 ? 0.1 : 0) + (p.age <= 24 ? 0.1 : 0) + (p.ov >= 85 ? 0.05 : 0); }
+  // Renovação: o salário passa a ser o salário real do jogador (ou a média de quem tem o mesmo OVR); pode subir ou cair
+  function renewWage(p, t) { return wageBase(p, t); }
   function renew(s, cid, pid) {
     const t = s.teams[cid], p = t && t.players.find((q) => q.id === pid); if (!p) return "Jogador não encontrado.";
     if (p.mo != null && p.mo < 25) return `${p.name} está insatisfeito e não quer renovar.`;
-    const f = renewCost(p); p.wm = Math.round((p.wm || 1) * f * 100) / 100; p.ct = yearOf(s.T) + 3; p.wage = wageOf(p, t);
+    delete p.wm; p.ct = yearOf(s.T) + 3; p.wage = wageOf(p, t);
     p.mo = clamp100((p.mo == null ? 70 : p.mo) + 10);
     return null;
   }
@@ -1162,7 +1163,10 @@
     const y = yearOf(s.T) - 0;
     for (const id of myClubs(s).filter((x) => ids.includes(x))) {
       const t = s.teams[id]; if (!t) continue;
-      const out = t.players.filter((p) => p.ct != null && p.ct < y + (s.T % 52 < 26 ? 0 : 1));
+      const exp = t.players.filter((p) => p.ct != null && p.ct < y + (s.T % 52 < 26 ? 0 : 1));
+      // renovação automática: quem está satisfeito renova por 3 anos com o salário real; só o insatisfeito sai de graça
+      const out = exp.filter((p) => p.mo != null && p.mo < 25);
+      for (const p of exp.filter((q) => !out.includes(q))) { delete p.wm; p.ct = y + (s.T % 52 < 26 ? 2 : 3); p.wage = wageOf(p, t); s.notices = s.notices || []; s.notices.push(`🔄 ${p.name} renovou automaticamente com o ${t.name} até ${p.ct} (salário de R$ ${Math.round(p.wage / 12).toLocaleString("pt-BR")} por mês).`); }
       for (const p of out) {
         const pool = Object.values(s.teams).filter((x) => !x.local && !x.ext && !isMine(s, x.id) && x.lkey === t.lkey);
         const dest = pool.length ? pick(pool) : null;
@@ -2156,6 +2160,6 @@
     syncStad(s);
     return null;
   }
-  const api = { boardInfo, acceptBid, rejectBid, renew, renewCost, ensureContracts, championOffers, simMatch, wageOf, calibrateWages, slotMap, liveNext, prestige, syncStad, ALTS, dupOffers, jobOffers, level, liveReposition, applyLeagues, clubCash, yearOf, startRound, liveStep, liveSub, liveTakePen, penProb, liveResolve, liveFinish, autoReorg, getStad, stadCost, upgradeStadium, autoStadium, clubRev, payroll, migrateFin, migrateOvr2, topScorers, topScorersComp, lookup, yearOf, bestFormation, avail, nextRoundClubs, myClubs, addClub, switchClub, dropClub, STATES, CONT, COUNTRIES, LEAGUES, LG, FORMATIONS, TACTICS, newGame, autoLineup, ratings, playRound, acceptOffer, market, buy, sell, auction, sellTo, applyUpdate, resetPid, migrateOvr, lineupPlayers, fixLineup, nextUserRound, sortTab, dateOf, userComps, userMatches };
+  const api = { boardInfo, acceptBid, rejectBid, renew, renewWage, ensureContracts, championOffers, simMatch, wageOf, calibrateWages, slotMap, liveNext, prestige, syncStad, ALTS, dupOffers, jobOffers, level, liveReposition, applyLeagues, clubCash, yearOf, startRound, liveStep, liveSub, liveTakePen, penProb, liveResolve, liveFinish, autoReorg, getStad, stadCost, upgradeStadium, autoStadium, clubRev, payroll, migrateFin, migrateOvr2, topScorers, topScorersComp, lookup, yearOf, bestFormation, avail, nextRoundClubs, myClubs, addClub, switchClub, dropClub, STATES, CONT, COUNTRIES, LEAGUES, LG, FORMATIONS, TACTICS, newGame, autoLineup, ratings, playRound, acceptOffer, market, buy, sell, auction, sellTo, applyUpdate, resetPid, migrateOvr, lineupPlayers, fixLineup, nextUserRound, sortTab, dateOf, userComps, userMatches };
   if (typeof module !== "undefined") module.exports = api; else root.Game = api;
 })(typeof window !== "undefined" ? window : globalThis);

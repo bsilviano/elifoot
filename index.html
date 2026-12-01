@@ -69,15 +69,15 @@ tr.me{background:color-mix(in srgb,var(--ac) 30%,transparent);font-weight:800}tr
 <header><div class="hl"><span id="crest"></span><b id="hT">Meu Elifoot</b></div><div class="hr"><span id="flag"></span><span id="hS"></span></div></header>
 <main id="app"></main>
 <nav id="nav"></nav>
-<script src="clubs.js?v=277"></script>
-<script src="game.js?v=277"></script>
-<script src="campo.js?v=277"></script>
-<script src="campo3d.js?v=277"></script>
+<script src="clubs.js?v=278"></script>
+<script src="game.js?v=278"></script>
+<script src="campo.js?v=278"></script>
+<script src="campo3d.js?v=278"></script>
 <script>
 const PREFIX="elifoot:save:",SAVE1="Elifoot"; // um único save para todos os times
 let artCan=false,S=null,tab="jogo",msg="",mf={pos:"",q:"",any:true,min:1,max:null,afford:true,ord:"ovr",dir:-1},viewKey=null;
 const $=id=>document.getElementById(id);
-const VERSAO=277;
+const VERSAO=278;
 const moneyFull=n=>(n<0?"-":"")+"R$ "+Math.round(Math.abs(n)).toLocaleString("pt-BR");
 const money=moneyFull;
 const U=()=>S.teams[S.user];
@@ -300,7 +300,7 @@ function boardCard(){
   return h}
 function bidAccept(id){const e=Game.acceptBid(S,id);if(e)alert(e);save();render()}
 function bidReject(id){const m=Game.rejectBid(S,id);if(m)alert(m);save();render()}
-function renewP(pid){const p=U().players.find(q=>q.id===pid);if(!p)return;const f=Game.renewCost(p);if(!confirm(`Renovar com ${p.name} por mais 3 anos? O salário sobe ${Math.round((f-1)*100)}%.`))return;const e=Game.renew(S,S.user,pid);if(e)alert(e);save();render()}
+function renewP(pid){const p=U().players.find(q=>q.id===pid);if(!p)return;const nw=Game.renewWage(p,U())/12,ow=Game.wageOf(p,U())/12,fm=v=>"R$ "+Math.round(v).toLocaleString("pt-BR");if(!confirm(`Renovar com ${p.name} por mais 3 anos?\nSalário por mês: ${fm(ow)} → ${fm(nw)} (salário real do jogador).\nObs.: no fim da temporada quem está satisfeito renova sozinho; só sai quem está insatisfeito.`))return;const e=Game.renew(S,S.user,pid);if(e)alert(e);save();render()}
 function vJogo(){
   const u=U();let h=boardCard();
   if(S.offers&&S.offers.length){
