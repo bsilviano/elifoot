@@ -491,7 +491,7 @@
     }
     createSouthCups(s, Y);
     if (Y >= 2029 && (Y - 2029) % 4 === 0) createClubWorldCup(s, Y);
-    try { createNatCups(s, Y); } catch (e) {}
+    try { createNatCups(s, Y); if (Math.random() < 0.5) ntInvites(s, null, `Começo de ${Y}: seleções procurando técnico.`); } catch (e) {}
   }
   // ---------- Seleções nacionais ----------
   // Elenco = última convocação real (elencos.json > selecoes, coletada pela rotina no Transfermarkt). Quem joga em clube do jogo
@@ -508,7 +508,14 @@
   const NT_BANNED = ["Rússia"]; // suspensa pela FIFA e pela UEFA desde 2022
   const confOf = (n) => Object.keys(CONF).find((k) => CONF[k].includes(n)) || "UEFA";
   function selNames() { return SELEC ? Object.keys(SELEC).filter((n) => !NT_BANNED.includes(n)).sort((a, b) => a.localeCompare(b, "pt-BR")) : []; }
-  const ntMineCall = (s, name) => s.ntCall && s.ntCall.t === name && s.ntJob != null && s.teams[s.ntJob] && s.teams[s.ntJob].name === name && s.ntCall.l.length >= 11 ? s.ntCall.l : null;
+  // Seleções que eu treino (pode ser mais de uma). Saves antigos tinham s.ntJob (uma só) e s.ntCall (uma convocação).
+  function ntJobs(s) {
+    if (s.ntJob != null) { s.ntJobs = (s.ntJobs || []).concat(s.teams[s.ntJob] ? [s.ntJob] : []); delete s.ntJob; }
+    if (s.ntCall && s.ntCall.t) { s.ntCalls = s.ntCalls || {}; s.ntCalls[s.ntCall.t] = s.ntCall.l; delete s.ntCall; }
+    s.ntJobs = (s.ntJobs || []).filter((id, i, a) => s.teams[id] && s.teams[id].nt && a.indexOf(id) === i);
+    return s.ntJobs;
+  }
+  const ntMineCall = (s, name) => { const l = s.ntCalls && s.ntCalls[name]; return l && l.length >= 11 && ntJobs(s).some((id) => s.teams[id].name === name) ? l : null; };
   function ntSquad(s, name) {
     const mineL = ntMineCall(s, name), sel = mineL ? { players: mineL } : SELEC && SELEC[name]; if (!sel || !sel.players || sel.players.length < 11) return null;
     const k = (x) => String(x || "").toLowerCase(), idx = {};
@@ -559,8 +566,8 @@
   function createNatCups(s, Y) {
     if (!SELEC) return;
     const B = 52 * (Y - START_YEAR), all = selNames(), uefa = all.filter((n) => confOf(n) === "UEFA"), now = s.T;
-    const outNote = (ids, nm) => { const t = s.ntJob != null && s.teams[s.ntJob]; if (!t || ids.includes(t.id)) return; const cf = confOf(t.name);
-      if (nm === "Copa do Mundo" || (nm === "Eurocopa" && cf === "UEFA") || (nm === "Copa América" && (cf === "CONMEBOL" || cf === "CONCACAF"))) s.ntOut = { y: Y, comp: nm }; };
+    const outNote = (ids, nm) => { for (const id of ntJobs(s)) { const t = s.teams[id]; if (ids.includes(id)) continue; const cf = confOf(t.name);
+      if (nm === "Copa do Mundo" || (nm === "Eurocopa" && cf === "UEFA") || (nm === "Copa América" && (cf === "CONMEBOL" || cf === "CONCACAF"))) { s.ntOut = (Array.isArray(s.ntOut) ? s.ntOut : []).filter((x) => x.y >= Y - 1); s.ntOut.push({ y: Y, comp: nm, team: t.name }); } } };
     const mk = (id, nm, names, ng, rounds, ko, thirds) => { // torneio com grupos e mata-mata em jogo único, campo neutro
       const full = nm + " " + Y; if (natHas(s, id, full) || now >= B + rounds[0] - 0.3) return;
       const ids = names.map((n) => ntTeam(s, n).id); outNote(ids, nm);
@@ -632,54 +639,115 @@
     createNatCups(s, yearOf(s.T));
     for (const k of ["CAM", "CMU", "EUR", "EUQ", "WCQ", "NLA", "NLB"]) { const c = s.comps[k]; if (c && !c.done && c.rDone === 0) ntRefresh(s, c.ids); }
   }
-  // Assumir (ou largar, com nome vazio) uma seleção junto com os clubes
-  function takeNational(s, name) {
-    if (!name) { if (s.ntJob != null && s.user === s.ntJob) { const c = myClubs(s); if (c.length) switchClub(s, c[0]); } s.ntJob = null; return null; }
+  // Assumir uma seleção (soma às que já treino) ou largar uma (drop = true)
+  function takeNational(s, name, drop) {
+    const jobs = ntJobs(s);
+    if (drop) {
+      const t = Object.values(s.teams).find((x) => x.nt && x.name === name); if (!t) return null;
+      if (s.user === t.id) { const c = myClubs(s); if (c.length) switchClub(s, c[0]); }
+      s.ntJobs = jobs.filter((id) => id !== t.id); if (s.ntCalls) delete s.ntCalls[name];
+      return null;
+    }
     if (!SELEC || !SELEC[name]) return "Seleção sem convocação carregada.";
     if (s.free) return "Você precisa estar num clube.";
     if (!s.clubs || !s.clubs.length) s.clubs = [s.user];
-    if (s.ntJob != null && s.user === s.ntJob) switchClub(s, myClubs(s)[0]);
-    if (!s.ntCall || s.ntCall.t !== name) s.ntCall = null; // convocação própria vale só para a seleção em que foi feita
     const t = ntTeam(s, name);
-    s.ntJob = t.id;
+    if (!jobs.includes(t.id)) s.ntJobs = jobs.concat(t.id);
+    s.ntOffers = (s.ntOffers || []).filter((o) => o.name !== name);
     return null;
   }
-  // Convocação da minha seleção: jogadores com a nacionalidade (Transfermarkt) em clubes do jogo e de fora, mais os da última lista real
-  function ntLocked(s) {
-    const id = s.ntJob; if (id == null) return null;
-    for (const c of Object.values(s.comps)) {
-      if (c.done || !/^(CAM|CMU|EUR)(_K)?$|^NLF$/.test(c.id) || !c.ids.includes(id)) continue;
-      if (c.rDone > 0 || /_K$|^NLF$/.test(c.id)) return c.name.replace(/ \(mata-mata\)$/, "");
+  const ntTeamOf = (s, id) => { const t = id != null && s.teams[id]; return t && t.nt && ntJobs(s).includes(id) ? t : null; };
+  // Convocação: jogadores com a nacionalidade (Transfermarkt) em clubes do jogo e de fora, mais os da última lista real
+  // Datas de convocação como na vida real: a lista sai uns 10 dias antes de cada data Fifa (4 semanas antes de Copa do Mundo,
+  // Eurocopa e Copa América) e só pode mudar até o primeiro jogo da data; durante a data ou o torneio fica fechada.
+  function ntCallWin(s, id) {
+    let T0 = null, cid = null;
+    for (const rd of s.q) if (rd.fx.some((m) => m[0] === id || m[1] === id)) { T0 = rd.T; cid = rd.c; break; }
+    if (T0 == null) return { open: false, none: true };
+    const c = s.comps[cid], lead = /^(CAM|CMU|EUR)(_K)?$/.test(cid) ? 4 : 1.5;
+    const hl = (s.hist || {})[id] || [], last = hl.length ? hl[hl.length - 1].T : -99, mid = T0 - last < 2;
+    return { open: !mid && s.T >= T0 - lead, mid, callT: T0 - lead, T0, comp: c ? c.name.replace(/ \(mata-mata\)$/, "") : "" };
+  }
+  function ntLocked(s, id) {
+    if (id == null) return null;
+    const w = ntCallWin(s, id);
+    if (w.open) return null;
+    if (w.none) return "Sem jogos marcados para esta seleção: a convocação abre uns 10 dias antes da próxima data Fifa.";
+    if (w.mid) return `A convocação está fechada durante a ${w.comp}.`;
+    return `A próxima convocação abre em ${dateOf(w.callT)} (${w.comp}, jogos a partir de ${dateOf(w.T0).slice(0, 10)}).`;
+  }
+  // Aviso no dia da convocação (uma vez por data Fifa ou torneio)
+  function ntCallTick(s, res) {
+    if (s.free) return;
+    s.ntCallN = s.ntCallN || {};
+    for (const id of ntJobs(s)) {
+      const w = ntCallWin(s, id); if (!w.open) continue;
+      const key = id + "|" + w.T0; if (s.ntCallN[id] === key) continue; s.ntCallN[id] = key;
+      const msg = `📋 Dia de convocação da seleção ${s.teams[id].name}: ${w.comp}, jogos a partir de ${dateOf(w.T0).slice(0, 10)}. Faça a convocação em Mais > Seleções até a véspera do primeiro jogo.`;
+      s.notices = s.notices || []; s.notices.push(msg);
+      if (res && res.notes) res.notes.push(`<span class="warn">${msg}</span>`);
     }
-    return null;
   }
-  function ntPool(s) {
-    const t = s.ntJob != null && s.teams[s.ntJob]; if (!t) return null;
+  function ntCallOpen(s) { return ntJobs(s).map((id) => ({ id, name: s.teams[id].name, ...ntCallWin(s, id) })).filter((w) => w.open); }
+  function ntPool(s, id) {
+    const t = ntTeamOf(s, id); if (!t) return null;
     const N = t.name, k = (x) => String(x || "").toLowerCase(), out = [], seen = new Set();
     const add = (p, club, real) => { const key = k(p.name) + "|" + k(club); if (seen.has(key)) return; seen.add(key); out.push({ name: p.name, club, pos: p.pos, sp: p.sp, ov: p.ov, age: p.age, value: p.value || 0, real: !!real }); };
     const realN = new Set(((SELEC && SELEC[N] && SELEC[N].players) || []).map((q) => k(q.name)));
     for (const x of Object.values(s.teams)) if (!x.nt) for (const p of x.players) if (p.nat === N || p.nat2 === N) add(p, x.name, realN.has(k(p.name)));
     for (const p of s.ext || []) if (p.nat === N || p.nat2 === N) add(p, p.club, realN.has(k(p.name)));
     const have = new Set(out.map((p) => k(p.name)));
-    const sel = SELEC && SELEC[N];
-    if (sel) { const save = s.ntCall; s.ntCall = null; const sq = ntSquad(s, N) || []; s.ntCall = save; for (const p of sq) if (!have.has(k(p.name))) add(p, p.club, true); }
+    if (SELEC && SELEC[N]) { const save = s.ntCalls; s.ntCalls = null; const sq = ntSquad(s, N) || []; s.ntCalls = save; for (const p of sq) if (!have.has(k(p.name))) add(p, p.club, true); }
     const cur = new Set(t.players.map((p) => k(p.name) + "|" + k(p.club)));
     out.forEach((p) => (p.called = cur.has(k(p.name) + "|" + k(p.club))));
-    return { team: N, own: !!ntMineCall(s, N), locked: ntLocked(s), players: out, hasNat: out.some((p) => !p.real) || Object.values(s.teams).some((x) => !x.nt && x.players.some((p) => p.nat)) };
+    return { id: t.id, team: N, own: !!ntMineCall(s, N), locked: ntLocked(s, t.id), players: out, hasNat: out.some((p) => !p.real) || Object.values(s.teams).some((x) => !x.nt && x.players.some((p) => p.nat)) };
   }
-  function ntCallSet(s, list) { // list: [{name, club}] ou null para voltar à convocação real
-    const t = s.ntJob != null && s.teams[s.ntJob]; if (!t) return "Você não treina uma seleção.";
-    const lk = ntLocked(s); if (lk) return `A convocação está fechada durante a ${lk}.`;
-    if (!list) { s.ntCall = null; ntRefresh(s, [t.id]); return null; }
-    const pool = ntPool(s).players, k = (x) => String(x || "").toLowerCase();
+  function ntCallSet(s, id, list) { // list: [{name, club}] ou null para voltar à convocação real
+    const t = ntTeamOf(s, id); if (!t) return "Você não treina esta seleção.";
+    const lk = ntLocked(s, t.id); if (lk) return lk;
+    s.ntCalls = s.ntCalls || {};
+    if (!list) { delete s.ntCalls[t.name]; ntRefresh(s, [t.id]); return null; }
+    const pool = ntPool(s, t.id).players, k = (x) => String(x || "").toLowerCase();
     const pick = list.map((x) => pool.find((p) => k(p.name) === k(x.name) && k(p.club) === k(x.club))).filter(Boolean);
     if (pick.length < 23 || pick.length > 26) return "Convoque de 23 a 26 jogadores.";
     if (pick.filter((p) => p.pos === "GK").length < 3) return "Convoque pelo menos 3 goleiros.";
-    s.ntCall = { t: t.name, l: pick.map((p) => ({ name: p.name, club: p.club, pos: p.pos, sp: p.sp, age: p.age, value: p.value })) };
+    s.ntCalls[t.name] = pick.map((p) => ({ name: p.name, club: p.club, pos: p.pos, sp: p.sp, age: p.age, value: p.value }));
     ntRefresh(s, [t.id]);
     return null;
   }
-  function ntInfo(s) { return { job: s.ntJob != null && s.teams[s.ntJob] ? s.teams[s.ntJob].name : null, names: selNames(), out: s.ntOut || null }; }
+  // Ranking de força das seleções (média dos 14 melhores OVR do elenco atual)
+  function ntRank(s) {
+    if (!SELEC) return [];
+    if (s._ntRk && s._ntRk.T === s.T) return s._ntRk.l;
+    const l = selNames().map((n) => { const t = Object.values(s.teams).find((x) => x.nt && x.name === n); const ps = t ? t.players : ntSquad(s, n); return { n, f: ps ? ntPower(ps) : 50 }; }).sort((a, b) => b.f - a.f).map((x) => x.n);
+    Object.defineProperty(s, "_ntRk", { value: { T: s.T, l }, enumerable: false, configurable: true, writable: true });
+    return l;
+  }
+  // Convites de seleções: chegam em janeiro, ao fim de cada torneio de seleções e quando sou campeão (clube ou seleção).
+  // Quanto maior a minha reputação, mais forte a seleção que pode me chamar (reputação 85+ = qualquer uma).
+  function ntInvites(s, res, why) {
+    if (s.free || s.ntRefuse || !SELEC) return;
+    const rk = ntRank(s), rep = s.rep || 50, mine = new Set(ntJobs(s).map((id) => s.teams[id].name));
+    const best = Math.max(1, Math.round(rep >= 85 ? 1 : rep >= 75 ? 4 + (85 - rep) * 0.6 : rep >= 60 ? 10 + (75 - rep) * 1.1 : 27 + (60 - rep) * 1.2));
+    const pool = rk.map((n, i) => ({ n, r: i + 1 })).filter((x) => x.r >= best && x.r <= best + 14 && !mine.has(x.n) && !(s.ntOffers || []).some((o) => o.name === x.n));
+    if (!pool.length) return;
+    const k = Math.random() < 0.35 ? 2 : 1, picks = shuffle(pool.slice(0, 8)).slice(0, k);
+    s.ntOffers = (s.ntOffers || []).concat(picks.map((x) => ({ name: x.n, rank: x.r, conf: confOf(x.n), why, T: s.T }))).slice(-6);
+    const msg = `🌎 Convite para treinar ${picks.length > 1 ? "seleções" : "a seleção"}: ${picks.map((x) => x.n).join(", ")}. Veja na aba Jogo ou em Mais.`;
+    if (!res) { s.notices = s.notices || []; s.notices.push(msg); return; }
+    if (res) res.notes.push(`<span class="warn">🌎 Convite para treinar ${picks.length > 1 ? "seleções" : "a seleção"}: ${picks.map((x) => x.n).join(", ")}. Veja na aba Jogo ou em Mais.</span>`);
+  }
+  function ntOfferAnswer(s, name, ok) {
+    s.ntOffers = (s.ntOffers || []).filter((o) => o.name !== name);
+    return ok ? takeNational(s, name) : null;
+  }
+  // Treinar seleção forte valoriza o técnico também para os clubes (0 a 0,5)
+  function ntBoost(s) {
+    const rk = ntRank(s); let b = 0;
+    for (const id of ntJobs(s)) { const r = rk.indexOf(s.teams[id].name) + 1; if (r > 0) b = Math.max(b, 0.5 * (1 - (r - 1) / 40)); }
+    return Math.max(0, b);
+  }
+  function ntInfo(s) { s.ntOffers = (s.ntOffers || []).filter((o) => s.T - (o.T || 0) <= 8); return { callOpen: ntCallOpen(s), jobs: ntJobs(s).map((id) => ({ id, name: s.teams[id].name })), names: selNames(), out: Array.isArray(s.ntOut) ? s.ntOut : [], offers: s.ntOffers || [], refuse: !!s.ntRefuse, rank: ntRank(s) }; }
   // Mundial de Clubes (a cada 4 anos a partir de 2029): 32 clubes, 8 grupos de 4, oitavas, quartas, semi e final em jogo único.
   function createClubWorldCup(s, Y) {
     const B = 52 * (Y - START_YEAR), def = CONT.MUN;
@@ -875,7 +943,7 @@
 
   // ---------- processamento de rodadas ----------
   function userComps(s) { return Object.values(s.comps).filter((c) => !c.done && c.ids.includes(s.user)); }
-  function isMine(s, id) { if (s.free) return false; const t = s.teams[id]; if (t && t.nt) return id === s.ntJob; return id === s.user || (s.clubs || []).includes(id); }
+  function isMine(s, id) { if (s.free) return false; const t = s.teams[id]; if (t && t.nt) return ntJobs(s).includes(id); return id === s.user || (s.clubs || []).includes(id); }
   const isClub = (s, id) => isMine(s, id) && !(s.teams[id] && s.teams[id].nt); // clube meu (a seleção não tem finanças, diretoria nem mercado)
   const isMineG = isMine;
   function fixLineup(t) {
@@ -1107,6 +1175,7 @@
     finishComp0(s, c, res, silent, koEnd);
     try { if (!silent && (["lg", "cup", "stK", "arNF", "b3f"].includes(c.after) || Object.keys(s.comps).length === nc0)) championOffers(s, c, res); } catch (e) {}
     try { if (!silent && c.champion != null) cupGoalEval(s, c, res); } catch (e) {}
+    try { if (!silent && c.champion != null && /^(CAM|CMU|EUR)_K$|^NLF$/.test(c.id) && !isMine(s, c.champion) && Math.random() < 0.6) ntInvites(s, res, `Fim da ${c.name.replace(/ \(mata-mata\)$| \(fase final\)$/, "")}: seleções trocando de técnico.`); } catch (e) {}
     try { if (!silent && c.after === "lg" && c.tab) for (const id of c.ids.filter((x) => isMine(s, x))) { const g = s.goals && s.goals[id]; if (!g || g.c !== c.id + "|" + c.name || g.done) continue; g.done = 1; const pos = sortTab(c.ids, c.tab).indexOf(id) + 1; s.conf = s.conf || {};
       if (pos <= g.pos) { s.conf[id] = clamp100((s.conf[id] || 60) + 15); res.notes.push(`🎯 Meta cumprida no ${s.teams[id].name}: ${g.txt.toLowerCase()} (terminou em ${pos}º). A diretoria está satisfeita.`); }
       else if (pos > g.pos + 2) { res.notes.push(`🎯 Meta não cumprida no ${s.teams[id].name}: ${g.txt.toLowerCase()}, mas terminou em ${pos}º.`); boardFire(s, res, id, `meta não cumprida (${g.txt.toLowerCase()}; terminou em ${pos}º).`); }
@@ -1479,7 +1548,7 @@
   }
   // Convites: clubes melhores que o meu (pelo valor), desde que minha posição atual seja compatível com o valor do clube.
   // Nunca de divisão inferior (nem em outro país).
-  function jobOffers(s, why, res, cid, isDup) {
+  function jobOffers(s, why, res, cid, isDup, boost) {
     cid = cid != null ? cid : s.user;
     const me = level(s, cid), SLACK = 0.1;
     const myOvr = ratings(s.teams[cid]).ovr; // nunca convida para clube com OVR menor que o do meu time
@@ -1498,7 +1567,7 @@
     const P = dup ? null : prestige(s), mp = P && P[cid] ? P[cid] : { score: 0 };
     // Quanto maior a confiança da diretoria, maior o porte do clube que pode me convidar (60% → um pouco maior; 100% → bem maior)
     const conf = (s.conf || {})[cid] == null ? 60 : s.conf[cid];
-    const capUp = 0.08 + Math.max(0, conf - 60) / 40 * 1.1, aim = capUp * 0.6;
+    const capUp = 0.08 + Math.max(0, conf - 60) / 40 * 1.1 + (boost || 0), aim = capUp * 0.6; // boost: técnico de seleção (ou campeão com ela) chama atenção de clubes maiores
     const top = !dup && me.tier === 1 && me.rk <= 3;
     const elig = Object.values(s.teams).filter((t) => {
       if (t.id === cid || t.local || isMine(s, t.id) || !LG[t.lkey] || held.has(t.lkey)) return false;
@@ -1546,7 +1615,8 @@
     // convites pela confiança da diretoria: a cada 10 jogos, com chance maior quanto maior a confiança (a partir de 60%)
     if (s.free || jobMode(s, cid) === "refuse") return;
     const cf = (s.conf || {})[cid] == null ? 60 : s.conf[cid];
-    if (cf >= 60 && Math.random() < (cf - 50) / 50) jobOffers(s, `Seu trabalho no ${u.name} chamou atenção (confiança da diretoria ${Math.round(cf)}%).`, res, cid);
+    const nb = ntBoost(s); // treinar uma seleção forte também atrai clubes
+    if ((cf >= 60 && Math.random() < (cf - 50) / 50) || (nb > 0.15 && Math.random() < nb * 0.6)) jobOffers(s, nb > 0.15 && cf < 60 ? `Seu trabalho na seleção chamou atenção dos clubes.` : `Seu trabalho no ${u.name} chamou atenção (confiança da diretoria ${Math.round(cf)}%).`, res, cid, false, nb * 0.6);
     // convites de outros clubes só chegam quando sou campeão (ver championOffers)
   }
   // Convite só para campeão: ao ganhar qualquer campeonato, um clube maior convida o técnico daquele clube.
@@ -1554,8 +1624,16 @@
     if (s.free || !c.done) return;
     let ch = c.champion;
     if (ch == null && c.tab && c.ids.every((i) => c.tab[i])) ch = sortTab(c.ids, c.tab)[0];
-    if (ch == null || !isMine(s, ch) || jobMode(s, ch) === "refuse") return;
+    if (ch == null || !isMine(s, ch)) return;
+    if (s.teams[ch].nt) { // campeão com a seleção: clubes maiores chamam o técnico, e outras seleções também
+      const nm = c.name.replace(/ \(mata-mata\)$| \(fase final\)$/, ""), big = /Copa do Mundo|Eurocopa|Copa América/.test(nm) ? 0.9 : 0.5;
+      for (const cid of myClubs(s)) if (jobMode(s, cid) !== "refuse") jobOffers(s, `Campeão com a seleção ${s.teams[ch].name}: ${nm}!`, res, cid, false, big);
+      ntInvites(s, res, `Campeão: ${nm} com ${s.teams[ch].name}.`);
+      return;
+    }
+    if (jobMode(s, ch) === "refuse") return;
     jobOffers(s, `Campeão: ${c.name}!`, res, ch);
+    if (Math.random() < 0.3) ntInvites(s, res, `Campeão: ${c.name}.`);
   }
   function checkRollover(s, country, res, silent) {
     const tiers = LEAGUES.filter((l) => l.country === country).sort((a, b) => a.tier - b.tier);
@@ -1710,6 +1788,7 @@
   // Fecha uma rodada: tabela/copas (processRound) + finanças dos meus clubes.
   function settleRd(s, rd, res, pre) {
     processRound(s, rd, res, false, pre);
+    try { ntCallTick(s, res); } catch (e) {}
     if (!rd.part) paySalaries(s, rd.T);
     const credit = (id, x, wage) => {
       if (id === s.user) { res.gate += x; res.wages += wage; return; }
@@ -2399,7 +2478,7 @@
 
   // Vários clubes sob o meu comando: o ativo usa s.cash; os demais guardam o caixa em s.cashes.
   function myClubs(s) { if (s.free) return []; const l = s.clubs && s.clubs.length ? s.clubs : [s.user]; return l.filter((id) => s.teams[id] && !s.teams[id].nt); }
-  function coachIds(s) { const l = myClubs(s).slice(); if (!s.free && s.ntJob != null && s.teams[s.ntJob] && !l.includes(s.ntJob)) l.push(s.ntJob); return l; } // clubes + seleção
+  function coachIds(s) { const l = myClubs(s).slice(); if (!s.free) for (const id of ntJobs(s)) if (!l.includes(id)) l.push(id); return l; } // clubes + seleções
   function addClub(s, id) {
     id = +id;
     if (!s.teams[id]) return "Time inválido.";
@@ -2447,6 +2526,6 @@
     syncStad(s);
     return null;
   }
-  const api = { ntPool, ntCallSet, ntLocked, takeNational, ntInfo, ntRefresh, coachIds, setSelecoes, createNatCups, forcedSales, sellBlock, compGoal, boardInfo, acceptBid, rejectBid, renew, renewWage, ensureContracts, championOffers, simMatch, wageOf, calibrateWages, slotMap, liveNext, prestige, syncStad, ALTS, dupOffers, jobOffers, level, liveReposition, applyLeagues, clubCash, yearOf, startRound, liveStep, liveSub, liveTakePen, penProb, liveResolve, liveFinish, autoReorg, getStad, stadCost, upgradeStadium, autoStadium, clubRev, payroll, migrateFin, migrateOvr2, topScorers, topScorersComp, lookup, yearOf, bestFormation, avail, nextRoundClubs, myClubs, addClub, switchClub, dropClub, STATES, CONT, COUNTRIES, LEAGUES, LG, FORMATIONS, TACTICS, newGame, autoLineup, ratings, playRound, acceptOffer, market, buy, sell, auction, sellTo, applyUpdate, resetPid, migrateOvr, lineupPlayers, fixLineup, nextUserRound, sortTab, dateOf, userComps, userMatches };
+  const api = { ntCallWin, ntOfferAnswer, ntInvites, ntPool, ntCallSet, ntLocked, takeNational, ntInfo, ntRefresh, coachIds, setSelecoes, createNatCups, forcedSales, sellBlock, compGoal, boardInfo, acceptBid, rejectBid, renew, renewWage, ensureContracts, championOffers, simMatch, wageOf, calibrateWages, slotMap, liveNext, prestige, syncStad, ALTS, dupOffers, jobOffers, level, liveReposition, applyLeagues, clubCash, yearOf, startRound, liveStep, liveSub, liveTakePen, penProb, liveResolve, liveFinish, autoReorg, getStad, stadCost, upgradeStadium, autoStadium, clubRev, payroll, migrateFin, migrateOvr2, topScorers, topScorersComp, lookup, yearOf, bestFormation, avail, nextRoundClubs, myClubs, addClub, switchClub, dropClub, STATES, CONT, COUNTRIES, LEAGUES, LG, FORMATIONS, TACTICS, newGame, autoLineup, ratings, playRound, acceptOffer, market, buy, sell, auction, sellTo, applyUpdate, resetPid, migrateOvr, lineupPlayers, fixLineup, nextUserRound, sortTab, dateOf, userComps, userMatches };
   if (typeof module !== "undefined") module.exports = api; else root.Game = api;
 })(typeof window !== "undefined" ? window : globalThis);
