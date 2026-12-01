@@ -321,6 +321,8 @@
   }
   function startStage(s, c, pairs) {
     const st = c.plan[c.si];
+    try { const key = c.id.replace(/_K$/, ""); s.cupRun = s.cupRun || {}; const run = (s.cupRun[key] = s.cupRun[key] || {});
+      for (const [a0, b0] of pairs) for (const id of [a0, b0]) if (isMine(s, id)) { const r = (run[id] = run[id] || { n: 0, rk: 0, ko: 0 }); r.n++; r.rk = Math.max(r.rk, stageRank(st.name)); if (c.id.endsWith("_K")) r.ko = 1; } } catch (e) {}
     if (c.ties && c.stage) (c.past = c.past || []).push({ name: c.stage, ties: c.ties }); // guarda as fases anteriores para a tabela
     c.stage = st.name; c.closed = false;
     c.ties = pairs.map(([a, b]) => ({ a, b, res: [], w: null, pens: false, legs: st.legs }));
@@ -894,6 +896,7 @@
     const nc0 = Object.keys(s.comps).length;
     finishComp0(s, c, res, silent, koEnd);
     try { if (!silent && (["lg", "cup", "stK", "arNF", "b3f"].includes(c.after) || Object.keys(s.comps).length === nc0)) championOffers(s, c, res); } catch (e) {}
+    try { if (!silent && c.champion != null) cupGoalEval(s, c, res); } catch (e) {}
     try { if (!silent && c.after === "lg" && c.tab) for (const id of c.ids.filter((x) => isMine(s, x))) { const g = s.goals && s.goals[id]; if (!g || g.c !== c.id + "|" + c.name || g.done) continue; g.done = 1; const pos = sortTab(c.ids, c.tab).indexOf(id) + 1; s.conf = s.conf || {};
       if (pos <= g.pos) { s.conf[id] = clamp100((s.conf[id] || 60) + 15); res.notes.push(`🎯 Meta cumprida no ${s.teams[id].name}: ${g.txt.toLowerCase()} (terminou em ${pos}º). A diretoria está satisfeita.`); }
       else if (pos > g.pos + 2) { res.notes.push(`🎯 Meta não cumprida no ${s.teams[id].name}: ${g.txt.toLowerCase()}, mas terminou em ${pos}º.`); boardFire(s, res, id, `meta não cumprida (${g.txt.toLowerCase()}; terminou em ${pos}º).`); }
@@ -1073,6 +1076,29 @@
     }
     return g;
   }
+  const stageRank = (n) => (/^Final/.test(n) ? 4 : /Semi/.test(n) ? 3 : /Quart/.test(n) ? 2 : /Oitav/.test(n) ? 1 : 0);
+  const NEED = { "Ser campeão": 5, "Chegar à final": 4, "Chegar à semifinal": 3, "Chegar às quartas de final": 2, "Passar da primeira fase": 1 };
+  // guarda a meta de copa/estadual no primeiro jogo, para não mudar no meio da competição
+  function cupGoalFix(s, cid, c) {
+    const L = leagueOf(s, cid); if (!c || (L && L.id === c.id) || c.after === "preL") return;
+    const key = c.id.replace(/_K$/, ""), base = s.comps[key] || c;
+    s.cupGoals = s.cupGoals || {}; const gk = cid + "|" + key + "|" + base.name;
+    if (s.cupGoals[gk]) return;
+    const g = compGoal(s, cid, base); if (g && NEED[g.txt]) s.cupGoals[gk] = { txt: g.txt, need: NEED[g.txt], comp: base.name };
+  }
+  function cupGoalEval(s, c, res) { // ao fim da copa: meta cumprida ou não mexe na confiança
+    const key = c.id.replace(/_K$/, ""), base = s.comps[key] || c, run = (s.cupRun || {})[key] || {};
+    for (const cid of myClubs(s)) {
+      const gk = cid + "|" + key + "|" + base.name, g = (s.cupGoals || {})[gk]; if (!g || g.done) continue; g.done = 1;
+      const r = run[cid] || { n: 0, rk: 0, ko: 0 }, champ = c.champion === cid;
+      const got = champ ? 5 : g.need === 1 ? ((s.comps[key + "_K"] || c.id.endsWith("_K") ? r.ko : r.n >= 2) ? 1 : 0) : r.rk;
+      s.conf = s.conf || {}; let cf = s.conf[cid] == null ? 60 : s.conf[cid];
+      if (got >= g.need) { cf += champ ? 12 : 6; res.notes.push(`🎯 Meta cumprida no ${s.teams[cid].name} (${g.comp}): ${g.txt.toLowerCase()}.`); }
+      else { cf -= (g.need - got >= 2 ? 15 : 8); res.notes.push(`🎯 Meta não cumprida no ${s.teams[cid].name} (${g.comp}): ${g.txt.toLowerCase()}.`); }
+      s.conf[cid] = clamp100(cf);
+      if (cf <= 10) { s.fireDue = s.fireDue || []; if (!s.fireDue.some((x) => x.cid === cid)) s.fireDue.push({ cid, why: `a diretoria perdeu a confiança depois da campanha na ${g.comp}.` }); s.conf[cid] = 35; }
+    }
+  }
   // Meta da diretoria em qualquer competição (liga: posição; copa: até onde chegar), pela força do elenco entre os participantes
   function compGoal(s, cid, c) {
     if (!c || !c.ids || !c.ids.includes(cid)) return null;
@@ -1099,6 +1125,7 @@
   function afterMyMatch(s, cid, gf, ga, c, res) {
     const t = s.teams[cid]; if (!t) return;
     ensureContracts(s);
+    try { cupGoalFix(s, cid, c); } catch (e) {}
     // confiança da diretoria
     const g = boardGoal(s, cid); s.conf = s.conf || {};
     let cf = s.conf[cid] == null ? 60 : s.conf[cid];
