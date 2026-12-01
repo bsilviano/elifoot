@@ -93,7 +93,7 @@ const SV=(()=>{const M=new Map();let db=null;
   }})();
 let artCan=false,S=null,tab="jogo",msg="",mf={pos:"",q:"",any:true,min:1,max:null,afford:true,ord:"ovr",dir:-1},viewKey=null;
 const $=id=>document.getElementById(id);
-const VERSAO=296;
+const VERSAO=297;
 const moneyFull=n=>(n<0?"-":"")+"R$ "+Math.round(Math.abs(n)).toLocaleString("pt-BR");
 const money=moneyFull;
 const U=()=>S.teams[S.user];
@@ -242,7 +242,7 @@ POR:'<rect width="30" height="20" fill="#ff0000"/><rect width="12" height="20" f
 ITA:'<rect width="10" height="20" fill="#009246"/><rect x="10" width="10" height="20" fill="#fff"/><rect x="20" width="10" height="20" fill="#ce2b37"/>',
 FRA:'<rect width="10" height="20" fill="#002395"/><rect x="10" width="10" height="20" fill="#fff"/><rect x="20" width="10" height="20" fill="#ed2939"/>'};
 function flagSvg(c){return FLAGS[c]?`<svg width="30" height="20" viewBox="0 0 30 20">${FLAGS[c]}</svg>`:""}
-let TMID={},SPMAP=null;fetch("elencos.json?"+Date.now()).then(r=>r.json()).then(d=>{try{Game.setSelecoes(d.selecoes);if(S&&S.teams&&!S.free){Game.natCatchup(S);save();if(!LIVE)render()}}catch(e){}SPMAP={};window.REALCLUB={};d.teams.forEach(t=>{if(t.tm)TMID[t.name]=t.tm;t.players.forEach(p=>{const k=String(p.name).toLowerCase();(REALCLUB[k]=REALCLUB[k]||[]).push(t.name);if(p.sp)SPMAP[t.name+"|"+p.name]=p.sp})});if(S&&typeof render==="function")render()}).catch(()=>{});
+let TMID={},SPMAP=null;fetch("elencos.json?"+Date.now()).then(r=>r.json()).then(d=>{try{Game.setSelecoes(d.selecoes);Game.setTorneios(d.torneios);if(S&&S.teams&&!S.free){Game.natCatchup(S);save();if(!LIVE)render()}}catch(e){}SPMAP={};window.REALCLUB={};d.teams.forEach(t=>{if(t.tm)TMID[t.name]=t.tm;t.players.forEach(p=>{const k=String(p.name).toLowerCase();(REALCLUB[k]=REALCLUB[k]||[]).push(t.name);if(p.sp)SPMAP[t.name+"|"+p.name]=p.sp})});if(S&&typeof render==="function")render()}).catch(()=>{});
 function crestFallback(im){const n=im.getAttribute("data-n");if(im.parentNode)im.parentNode.innerHTML=crestSvg0(n)}
 function crestSvg(name){if(TMID[name])return `<img src="escudos/${TMID[name]}.png" alt="" data-n="${name.replace(/"/g,"")}" style="display:block;height:40px;width:auto;max-width:44px;object-fit:contain" onerror="crestFallback(this)">`;return crestSvg0(name)}
 function crestSvg0(name){const t=themeFor(name),h=TEAM_COLORS[name]||t.ac;const w=name.replace(/[^A-Za-zÀ-ÿ ]/g,"").split(" ").filter(x=>x.length>1);const ini=((w[0]||name)[0]+((w[1]||"")[0]||(w[0]||name)[1]||"")).toUpperCase();
@@ -758,6 +758,8 @@ function galW(b){
   if(/^Copa do Mundo$/.test(b))return 10;
   if(/Mundial/.test(b))return 8;
   if(/^Copa América$/.test(b))return 6;
+  if(/^(Copa Africana de Nações|Copa da Ásia|Copa Ouro)$/.test(b))return 5;
+  if(/^(Copa das Nações da OFC|Liga das Nações da Concacaf)$/.test(b))return 3;
   if(/^Eurocopa$/.test(b))return 8;
   if(/^Liga das Nações$/.test(b))return 4;
   if(/^(Champions League|Libertadores)$/.test(b))return 7;
@@ -922,12 +924,12 @@ function ntCard(){
   const i=Game.ntInfo(S);if(!i.names.length)return `<div class="card"><h2>🌎 Seleções</h2><p class="mut">As convocações das seleções ainda não foram carregadas. Elas vêm com a atualização dos elencos.</p></div>`;
   const mine=new Set(i.jobs.map(j=>j.name));
   return `<div class="card"><h2>🌎 Seleções</h2>${ntOffersHtml(i)}
-  ${i.jobs.length?i.jobs.map(j=>{const nx=ntNext(j.id),r=i.rank.indexOf(j.name)+1;return `<div style="border-bottom:1px solid var(--line);padding:6px 0"><b>${j.name}</b> <span class="mut">(${r}ª do ranking de força)</span>${nx?`<br><span class="mut" style="font-size:12px">Próximo jogo: ${nx}</span>`:""}
+  ${i.jobs.length?i.jobs.map(j=>{const nx=ntNext(j.id),r=i.rank.indexOf(j.name)+1;return `<div style="border-bottom:1px solid var(--line);padding:6px 0"><b>${j.name}</b> <span class="mut">(${r}ª do ranking de força)</span>${(b=>`<br><span style="font-size:12px">Confiança da federação: <b style="color:${b.conf>=60?"#2e9d55":b.conf>=35?"#e0a800":"#d33"}">${b.conf}%</b>${b.goals.length?" · Metas: "+b.goals.map(g=>`${g.txt} (${g.comp})`).join("; "):""}</span>`)(Game.ntBoard(S,j.id))}${nx?`<br><span class="mut" style="font-size:12px">Próximo jogo: ${nx}</span>`:""}
     <div class="row" style="margin-top:4px">${S.user!==j.id?`<button class="s p" onclick="swClub(${j.id})">Comandar</button>`:""}<button class="s p" onclick="convOpen(${j.id})">📋 Convocação${i.callOpen.some(w=>w.id===j.id)?" (aberta)":""}</button><button class="s d" onclick="ntDrop('${j.name.replace(/'/g,"\\'")}')">Largar</button></div></div>`}).join(""):'<p class="mut">Treine uma ou mais seleções junto com os clubes. O elenco é a última convocação real (Transfermarkt) até você fazer a sua; os jogadores entram com o OVR que têm no jogo. Seleção não compra, não vende e não tem salários.</p>'}
-  ${i.jobs.length?'':'<p class="mut" style="font-size:12px">Calendário: Eliminatórias europeias nos anos ímpares; Liga das Nações de setembro a novembro dos anos pares (fase final em junho); Copa América e Eurocopa em 2028, 2032...; Copa do Mundo em 2030, 2034...</p>'}
+  ${i.jobs.length?'':'<p class="mut" style="font-size:12px">Calendário: Eliminatórias da Copa em todas as confederações; Liga das Nações da UEFA e da Concacaf nos anos pares; Copa da Ásia em 2027, 2031...; Copa Africana em 2027, 2028, 2031, 2033...; Copa Ouro nos anos ímpares; Copa América, Eurocopa e Copa das Nações da OFC em 2028, 2032...; Copa do Mundo em 2030, 2034...; amistosos nas datas livres.</p>'}
   <div class="row" style="margin-top:8px"><select id="ntSel" style="flex:1;min-width:0">${i.names.filter(n=>!mine.has(n)).map(n=>`<option>${n}</option>`).join("")}</select><button class="p" onclick="ntSet($('ntSel').value)">Assumir também</button></div>
   <label style="display:flex;gap:8px;align-items:center;padding:6px 0 0"><input type="checkbox" ${i.refuse?"checked":""} onchange="S.ntRefuse=this.checked;save()" style="padding:0;width:20px;height:20px"> Recusar convites de seleções</label>
-  <p class="mut" style="font-size:12px">A convocação abre uns 10 dias antes de cada data Fifa (4 semanas antes de Copa do Mundo, Eurocopa e Copa América), com aviso no dia, e fecha no primeiro jogo. Convites chegam em janeiro, no fim dos torneios de seleções e quando você é campeão. Quanto maior a sua reputação (${Math.round(S.rep||0)}/100), mais forte a seleção que pode chamar. Treinar uma seleção forte, ou ser campeão com ela, também traz convites de clubes maiores.</p>
+  <p class="mut" style="font-size:12px">A convocação abre uns 10 dias antes de cada data Fifa (4 semanas antes de Copa do Mundo, Eurocopa e Copa América), com aviso no dia, e fecha no primeiro jogo. Convites chegam em janeiro, no fim dos torneios de seleções e quando você é campeão. Quanto maior a sua reputação (${Math.round(S.rep||0)}/100), mais forte a seleção que pode chamar. Treinar uma seleção forte, ou ser campeão com ela, também traz convites de clubes maiores. A federação dá uma meta para cada competição; com a confiança abaixo de 20% você é demitido da seleção.</p>
   ${i.out.filter(o=>mine.has(o.team)).map(o=>`<p class="mut">${o.team} não se classificou para a ${o.comp} ${o.y}.</p>`).join("")}</div>`;
 }
 function ntAns(n,ok){const e=Game.ntOfferAnswer(S,n,!!ok);if(e)alert(e);save();render()}
