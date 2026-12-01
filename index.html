@@ -75,9 +75,25 @@ tr.me{background:color-mix(in srgb,var(--ac) 30%,transparent);font-weight:800}tr
 <script src="campo3d.js?v=285"></script>
 <script>
 const PREFIX="elifoot:save:",SAVE1="Elifoot"; // um único save para todos os times
+// Saves no IndexedDB: o localStorage tem limite de uns 5 MB e o save passou disso (v289). Cópia em memória para ler sem esperar.
+const SV=(()=>{const M=new Map();let db=null;
+  const op=(mode,f)=>new Promise((res,rej)=>{const tx=db.transaction("s",mode);f(tx.objectStore("s"));tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error);tx.onabort=()=>rej(tx.error)});
+  const lsAll=()=>{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(PREFIX))M.set(k.slice(PREFIX.length),localStorage.getItem(k))}};
+  return{
+    async init(){
+      try{db=await new Promise((res,rej)=>{const r=indexedDB.open("elifoot",1);r.onupgradeneeded=()=>r.result.createObjectStore("s");r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+        await new Promise(res=>{const rq=db.transaction("s","readonly").objectStore("s").openCursor();rq.onsuccess=()=>{const c=rq.result;if(c){M.set(c.key,c.value);c.continue()}else res()};rq.onerror=()=>res()});
+        for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(!k||!k.startsWith(PREFIX))continue;const n=k.slice(PREFIX.length),v=localStorage.getItem(k);
+          if(!M.has(n)){await op("readwrite",st=>st.put(v,n));M.set(n,v)}localStorage.removeItem(k)}
+      }catch(e){db=null;lsAll()}},
+    get(n){return M.has(n)?M.get(n):null},
+    set(n,v){M.set(n,v);if(db)op("readwrite",st=>st.put(v,n)).catch(e=>alert("Falha ao salvar o jogo: "+(e&&e.message||e)));else localStorage.setItem(PREFIX+n,v)},
+    del(n){M.delete(n);if(db)op("readwrite",st=>st.delete(n)).catch(()=>{});else localStorage.removeItem(PREFIX+n)},
+    keys(){return[...M.keys()]}
+  }})();
 let artCan=false,S=null,tab="jogo",msg="",mf={pos:"",q:"",any:true,min:1,max:null,afford:true,ord:"ovr",dir:-1},viewKey=null;
 const $=id=>document.getElementById(id);
-const VERSAO=288;
+const VERSAO=289;
 const moneyFull=n=>(n<0?"-":"")+"R$ "+Math.round(Math.abs(n)).toLocaleString("pt-BR");
 const money=moneyFull;
 const U=()=>S.teams[S.user];
@@ -87,7 +103,7 @@ const LGu=()=>Game.LG[U().lkey];
 let _tt=null;
 function toast(t,ms){let e=document.getElementById("toast");if(!e){e=document.createElement("div");e.id="toast";e.style.cssText="position:fixed;top:74px;right:12px;z-index:50;background:#000c;color:#fff;font-size:12px;padding:6px 10px;border-radius:14px;transition:opacity .4s;pointer-events:none";document.body.appendChild(e)}e.textContent=t;e.style.opacity=1;clearTimeout(_tt);_tt=setTimeout(()=>e.style.opacity=0,ms||1400)}
 function save(){
-  try{const old=S.saveName;S.saveName=SAVE1;if(old&&old!==SAVE1){localStorage.removeItem(PREFIX+old);localStorage.removeItem(TSK+old);syncDelete(old)}localStorage.setItem(PREFIX+S.saveName,JSON.stringify(S));localStorage.setItem("elifoot:last",S.saveName);localStorage.setItem(TSK+S.saveName,Date.now());syncPushLater(S.saveName);toast("💾 Jogo salvo")}
+  try{const old=S.saveName;S.saveName=SAVE1;if(old&&old!==SAVE1){SV.del(old);localStorage.removeItem(TSK+old);syncDelete(old)}SV.set(S.saveName,JSON.stringify(S));localStorage.setItem("elifoot:last",S.saveName);localStorage.setItem(TSK+S.saveName,Date.now());syncPushLater(S.saveName);toast("💾 Jogo salvo")}
   catch(e){alert("Sem espaço no aparelho para salvar. Apague saves antigos na tela inicial.")}
 }
 
@@ -104,7 +120,7 @@ function syncSt(t){SYNCST=t;const e=document.getElementById("syncSt");if(e)e.tex
 function syncPushLater(name){if(!gcfg())return;clearTimeout(_pt);_pt=setTimeout(()=>syncPush(name),800)}
 async function syncPush(name){
   const c=gcfg();if(!c||!c.id)return;
-  try{syncSt("Enviando save para a nuvem...");const raw=localStorage.getItem(PREFIX+name);if(!raw)return;
+  try{syncSt("Enviando save para a nuvem...");const raw=SV.get(name);if(!raw)return;
     const ts=+localStorage.getItem(TSK+name)||Date.now();
     await gapi("/gists/"+c.id,"PATCH",{files:{[fname(name)]:{content:ts+"|"+await gz(raw)}}});localStorage.setItem(SYK+name,ts);syncSt("☁️ Enviado às "+new Date().toLocaleTimeString("pt-BR")+" · save de "+new Date(ts).toLocaleString("pt-BR"))}
   catch(e){syncSt("Falha ao enviar: "+e.message)}
@@ -125,7 +141,7 @@ async function syncWatch(force){
     // a nuvem mudou desde a última sincronização deste aparelho (comparação por carimbo, sem depender do relógio)
     const changed=cloud&&(+localStorage.getItem(SYK+cloud.name)||0)!==cloud.ts;
     if(pending&&(!changed||cloud.name!==nm||loc0>=cloud.ts)){clearTimeout(_pt);await syncPush(nm);return}
-    if(changed){localStorage.setItem(PREFIX+cloud.name,await ungz(cloud.txt));localStorage.setItem(TSK+cloud.name,cloud.ts);localStorage.setItem(SYK+cloud.name,cloud.ts);localStorage.setItem("elifoot:last",cloud.name);const tb=tab;loadSave(cloud.name);toast("☁️ Save mais novo baixado da nuvem",2500);if(tb)tab=tb,render()}
+    if(changed){SV.set(cloud.name,await ungz(cloud.txt));localStorage.setItem(TSK+cloud.name,cloud.ts);localStorage.setItem(SYK+cloud.name,cloud.ts);localStorage.setItem("elifoot:last",cloud.name);const tb=tab;loadSave(cloud.name);toast("☁️ Save mais novo baixado da nuvem",2500);if(tb)tab=tb,render()}
     syncSt("☁️ Conferido às "+new Date().toLocaleTimeString("pt-BR"));
   }catch(e){clearTimeout(_sr);_sr=setTimeout(()=>syncWatch(true),5000)}finally{_sb=false}
 }
@@ -143,7 +159,7 @@ async function syncPull(force){
     const name=decodeURIComponent(f.filename.slice(5,-4));seen.add(name);
     let txt=f.content;if(f.truncated||txt==null){txt=await (await fetch(f.raw_url)).text()}
     const i=txt.indexOf("|"),ts=+txt.slice(0,i),loc=+localStorage.getItem(TSK+name)||0;cmax=Math.max(cmax,ts);
-    if(force||ts>loc||!localStorage.getItem(PREFIX+name)){localStorage.setItem(PREFIX+name,await ungz(txt.slice(i+1)));localStorage.setItem(TSK+name,ts);localStorage.setItem(SYK+name,ts);if(!localStorage.getItem("elifoot:last"))localStorage.setItem("elifoot:last",name);got++}
+    if(force||ts>loc||!SV.get(name)){SV.set(name,await ungz(txt.slice(i+1)));localStorage.setItem(TSK+name,ts);localStorage.setItem(SYK+name,ts);if(!localStorage.getItem("elifoot:last"))localStorage.setItem("elifoot:last",name);got++}
   }
   for(const n of listSaves())if(!seen.has(n))await syncPush(n);
   newest();const fd=t=>t?new Date(t).toLocaleString("pt-BR"):"nenhum";syncSt(`☁️ Conferido às ${new Date().toLocaleTimeString("pt-BR")} · save na nuvem: ${fd(cmax)} · neste aparelho: ${fd(+localStorage.getItem(TSK+(localStorage.getItem("elifoot:last")||""))||0)}`);return got;
@@ -152,20 +168,20 @@ function newest(){let b=null,bt=-1;for(const n of listSaves()){const t=+localSto
 async function syncOn(){
   const t=$("gtok").value.trim();if(!t){alert("Cole o token.");return}
   gset({token:t});
-  try{const n=await syncPull();msg=`Sincronização ativada. ${n} save(s) baixado(s) da nuvem.`;S=null;const last=localStorage.getItem("elifoot:last");if(last&&localStorage.getItem(PREFIX+last))loadSave(last);else render()}
+  try{const n=await syncPull();msg=`Sincronização ativada. ${n} save(s) baixado(s) da nuvem.`;S=null;const last=localStorage.getItem("elifoot:last");if(last&&SV.get(last))loadSave(last);else render()}
   catch(e){localStorage.removeItem(GK);alert("Não consegui ativar: "+e.message+". Confira se o token tem permissão de gist.")}
 }
 function syncOff(){if(confirm("Desativar a sincronização neste aparelho? Os saves ficam aqui e na nuvem."))localStorage.removeItem(GK),render()}
 async function syncNow(){try{const nm=S.saveName,n=await syncPull();if(n){loadSave(localStorage.getItem("elifoot:last")||nm);syncSt("☁️ Save mais novo baixado da nuvem.")}else{await syncPush(nm);render()}}catch(e){syncSt("Falha: "+e.message)}}
-async function syncForce(){if(!confirm("Baixar da nuvem e SUBSTITUIR o save deste aparelho?"))return;try{await syncPull(true);const nm=localStorage.getItem("elifoot:last");if(nm&&localStorage.getItem(PREFIX+nm))loadSave(nm);else render()}catch(e){syncSt("Falha: "+e.message)}}
+async function syncForce(){if(!confirm("Baixar da nuvem e SUBSTITUIR o save deste aparelho?"))return;try{await syncPull(true);const nm=localStorage.getItem("elifoot:last");if(nm&&SV.get(nm))loadSave(nm);else render()}catch(e){syncSt("Falha: "+e.message)}}
 function syncCard(){
   const c=gcfg();
   if(c)return `<div class="card"><h2>Sincronização</h2><p class="mut" id="syncSt">${SYNCST||"☁️ Ativada neste aparelho."}</p><p class="mut">Cada save é enviado à nuvem ao salvar e baixado ao abrir o jogo. Vale o mais recente. Não jogue nos dois aparelhos ao mesmo tempo.</p><div class="row"><button class="p" onclick="syncNow()">Sincronizar agora</button><button class="s" onclick="syncForce()">Baixar da nuvem</button><button class="s d" onclick="syncOff()">Desativar</button></div></div>`;
   return `<div class="card"><h2>Sincronizar celular e computador</h2><p class="mut">Cole o token do GitHub (permissão só de gist). Nada para instalar. Faça o mesmo em cada aparelho.</p><div class="row"><input id="gtok" type="password" placeholder="ghp_... ou github_pat_..." style="flex:1;min-width:0"><button class="p" onclick="syncOn()">Ativar</button></div></div>`;
 }
-function listSaves(){const r=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.startsWith(PREFIX))r.push(k.slice(PREFIX.length))}return r.sort()}
-function loadSave(name){try{S=JSON.parse(localStorage.getItem(PREFIX+name));Game.resetPid(S);Game.migrateOvr(S);Game.migrateFin(S);Game.migrateOvr2(S);Game.syncStad(S);viewKey=null;tab="jogo";msg="";localStorage.setItem("elifoot:last",name);render()}catch(e){console.error(e);if(S&&typeof Game.bestFormation!=="function"){alert("Versão antiga do jogo em cache. Recarregue a página (Ctrl+F5) e abra o save de novo.")}else alert("Erro ao abrir o save: "+(e&&e.message||e))}}
-function delSave(name){if(confirm("Apagar o save de "+name+"?")){localStorage.removeItem(PREFIX+name);syncDelete(name);start()}}
+function listSaves(){return SV.keys().sort()}
+function loadSave(name){try{S=JSON.parse(SV.get(name));Game.resetPid(S);Game.migrateOvr(S);Game.migrateFin(S);Game.migrateOvr2(S);Game.syncStad(S);viewKey=null;tab="jogo";msg="";localStorage.setItem("elifoot:last",name);render()}catch(e){console.error(e);if(S&&typeof Game.bestFormation!=="function"){alert("Versão antiga do jogo em cache. Recarregue a página (Ctrl+F5) e abra o save de novo.")}else alert("Erro ao abrir o save: "+(e&&e.message||e))}}
+function delSave(name){if(confirm("Apagar o save de "+name+"?")){SV.del(name);syncDelete(name);start()}}
 
 const cKeys=()=>Object.keys(Game.COUNTRIES).sort((a,b)=>Game.COUNTRIES[a].name.localeCompare(Game.COUNTRIES[b].name,"pt-BR"));
 const myS=()=>Game.coachIds(S).slice().sort((a,b)=>S.teams[a].name.localeCompare(S.teams[b].name,"pt-BR"));
@@ -234,7 +250,7 @@ function crestSvg0(name){const t=themeFor(name),h=TEAM_COLORS[name]||t.ac;const 
  return `<svg width="34" height="40" viewBox="0 0 34 40"><path d="M2 3h30v18c0 10-8 15-15 17C10 36 2 31 2 21z" fill="${h}" stroke="#fff" stroke-width="2"/><text x="17" y="24" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="800" font-size="13" fill="${tx}">${ini}</text></svg>`}
 function goRandom(){const c=$("rndSel").value,sel=$("clubSel");let o=[...sel.options];if(c)o=o.filter(x=>x.parentNode.label===c);const x=o[Math.floor(Math.random()*o.length)];sel.value=x.value;go()}
 async function go(){
-  if(localStorage.getItem(PREFIX+SAVE1)&&!confirm("Já existe um jogo salvo. Começar um novo jogo substitui o save atual (seus times e elencos). Continuar?"))return;
+  if(SV.get(SAVE1)&&!confirm("Já existe um jogo salvo. Começar um novo jogo substitui o save atual (seus times e elencos). Continuar?"))return;
   S=Game.newGame($("clubSel").value);
   try{const r=await fetch("elencos.json?"+Date.now());if(r.ok){const d=await r.json();try{const rn=await fetch("notas.json?"+Date.now());if(rn.ok)d.notas=await rn.json()}catch(e){}Game.applyUpdate(S,d,{initial:true});S.lastUpd=(d.updated||"")+"|"+((d.notas&&d.notas.v)||"")+"|p7";Game.syncStad(S);S.cash=Game.clubCash(U());S.rep=Game.repFor?Game.repFor(Game.ratings(U()).ovr):S.rep}}catch(e){}
   viewKey=null;tab="jogo";msg="";save();render()}
@@ -964,9 +980,10 @@ async function update(auto){
   if(S)render();
 }
 async function updLigas(){try{if(!S)return;const r=await fetch("ligas.json?"+Date.now());if(!r.ok)return;const d=await r.json();const x=Game.applyLeagues(S,d);if(x.length){const t=x.map(e=>e.error?`${e.country}: ${e.error}`:`${Game.COUNTRIES[e.country].name}: ${e.moves.length?e.moves.join("; "):"nenhuma mudança"}`).join("<br>");msg=`Divisões atualizadas pela vida real:<br>${t}`;save();render()}}catch(e){}}
-function boot(){try{const last=localStorage.getItem("elifoot:last");if(last&&localStorage.getItem(PREFIX+last))loadSave(last);else render()}catch(e){render()}
+function boot(){try{const last=localStorage.getItem("elifoot:last");if(last&&SV.get(last))loadSave(last);else render()}catch(e){render()}
 if(S){update(true);updLigas()}}
-if(gcfg()){$("app").innerHTML='<div class="card"><p>☁️ Sincronizando saves...</p></div>';syncPull().catch(e=>syncSt("Falha: "+e.message)).finally(boot)}else boot();
+SV.init().finally(()=>{try{for(const n of listSaves())if(localStorage.getItem(SYK+n)==null)localStorage.setItem(SYK+n,localStorage.getItem(TSK+n)||0)}catch(e){}
+if(gcfg()){$("app").innerHTML='<div class="card"><p>☁️ Sincronizando saves...</p></div>';syncPull().catch(e=>syncSt("Falha: "+e.message)).finally(boot)}else boot();});
 // // atualiza sozinho ao abrir, se houver elencos.json novo
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 </script>
