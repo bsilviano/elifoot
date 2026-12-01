@@ -174,6 +174,7 @@
   function ratings(team) { return ratingsL(lineupPlayers(team)); }
   const DEFSP = { GK: "GOL", DEF: "ZAG", MID: "MC", ATT: "CA" };
   function ratingsL(L0) {
+    L0 = L0.map((p) => (p.mo == null ? p : { ...p, ov: p.ov + Math.max(-3, Math.min(2, (p.mo - 60) / 12)) })); // moral: insatisfeito rende menos, motivado rende mais
     // quem joga fora da posição principal e das secundárias perde OVR (mesma regra de liveReposition); com secundária mantém o OVR
     const sm = slotMap(L0), L = L0.map((p) => { const sl = sm[p.id], sp = p.sp || DEFSP[p.pos]; if (!sl || p.rp || sl === sp || (ALTS[sp] || []).includes(sl)) return p; const g = SP_GROUP[sl]; const f = g === p.pos ? 0.95 : (g === "GK" || p.pos === "GK") ? 0.6 : 0.85; return { pos: p.pos, ov: Math.max(1, Math.round(p.ov * f)) }; });
     const by = (pos) => L.filter((p) => p.pos === pos);
@@ -570,7 +571,8 @@
   const wbOf = (k) => (BR_KEYS.includes(k || "null") ? WB_BR : WB_X);
   let WA = {};
   const wkey = (x) => String(x).toLowerCase();
-  function wageOf(p, t) {
+  function wageOf(p, t) { return Math.round(wageBase(p, t) * (p.wm || 1)); } // p.wm: aumento dado nas renovações de contrato
+  function wageBase(p, t) {
     const k = wkey(p.name), rc = t && REAL_WAGE_CLUB[t.name];
     if (rc && rc[k]) return rc[k];
     const rw = REAL_WAGE[k];
@@ -623,6 +625,7 @@
   // Migração única (saves antigos): caixa dos meus clubes sobe até o poder de compra realista.
   function migrateFin(s) {
     calibrateWages(s);
+    try { ensureContracts(s); } catch (e) {}
     { const c = s.comps && s.comps.CDB, f = c && c.plan && c.plan.find((x) => x.name === "Final"); // saves antigos: final da Copa do Brasil vira jogo único
       if (f && f.legs === 2 && c.stage !== "Final") { f.legs = 1; f.T = [f.T[f.T.length - 1]]; } }
     if (s.finV) return;
@@ -745,6 +748,7 @@
   }
   // fim de temporada de um país: todos os jogadores envelhecem 1 ano e os de 40 (ou 45) se aposentam
   function seasonAging(s, ids) {
+    try { expireContracts(s, ids); } catch (e) {}
     for (const t of ids.map((id) => s.teams[id]).filter(Boolean)) {
         t.players.forEach((p) => {
           if (p.long == null) p.long = p.age > 40 ? 1 : 0; // já passava dos 40 na vida real: aposenta aos 45
@@ -835,6 +839,7 @@
         s.offGc = s.offGc || {}; const n = (s.offGc[tm.id] = (s.offGc[tm.id] || 0) + 1);
         if (n % (jobMode(s, tm.id) === "seek" ? 5 : 10) === 0) { if (!Array.isArray(s.offDue)) s.offDue = []; s.offDue.push(tm.id); }
       }
+      if (!silent) for (const tm of [H, A]) if (isMine(s, tm.id)) { try { afterMyMatch(s, tm.id, tm === H ? r.gh : r.ga, tm === H ? r.ga : r.gh, c, res); } catch (e) {} }
       for (const tm of [H, A]) if (isMine(s, tm.id)) {
         s.hist = s.hist || {}; const hl = (s.hist[tm.id] = s.hist[tm.id] || []);
         hl.push({ y: yearOf(rd.T), T: rd.T, date: dateOf(rd.T), comp: c.name + (rd.n ? " \u00b7 " + rd.n : ""), h: H.name, a: A.name, gh: r.gh, ga: r.ga, home: tm === H });
@@ -844,6 +849,7 @@
     }
     if (!silent) dupOffers(s, res);
     if (Array.isArray(s.offDue) && s.offDue.length && !silent) { const due = s.offDue; s.offDue = []; due.forEach((id) => periodicOffers(s, res, id)); }
+    if (Array.isArray(s.fireDue) && s.fireDue.length && !silent) { const due = s.fireDue; s.fireDue = []; due.forEach((x) => boardFire(s, res, x.cid, x.why)); }
     if (rd.k === "tab") {
       if (rd.part) return; // parte de uma rodada dividida: a rodada só fecha com a última parte
       c.rDone++;
@@ -888,6 +894,10 @@
     const nc0 = Object.keys(s.comps).length;
     finishComp0(s, c, res, silent, koEnd);
     try { if (!silent && (["lg", "cup", "stK", "arNF", "b3f"].includes(c.after) || Object.keys(s.comps).length === nc0)) championOffers(s, c, res); } catch (e) {}
+    try { if (!silent && c.after === "lg" && c.tab) for (const id of c.ids.filter((x) => isMine(s, x))) { const g = s.goals && s.goals[id]; if (!g || g.c !== c.id + "|" + c.name || g.done) continue; g.done = 1; const pos = sortTab(c.ids, c.tab).indexOf(id) + 1; s.conf = s.conf || {};
+      if (pos <= g.pos) { s.conf[id] = clamp100((s.conf[id] || 60) + 15); res.notes.push(`🎯 Meta cumprida no ${s.teams[id].name}: ${g.txt.toLowerCase()} (terminou em ${pos}º). A diretoria está satisfeita.`); }
+      else if (pos > g.pos + 2) { res.notes.push(`🎯 Meta não cumprida no ${s.teams[id].name}: ${g.txt.toLowerCase()}, mas terminou em ${pos}º.`); boardFire(s, res, id, `meta não cumprida (${g.txt.toLowerCase()}; terminou em ${pos}º).`); }
+      else { s.conf[id] = clamp100((s.conf[id] || 60) - 10); res.notes.push(`🎯 Meta quase cumprida no ${s.teams[id].name} (terminou em ${pos}º; meta ${g.pos}º). A diretoria cobra mais na próxima temporada.`); } } } catch (e) {}
     try {
       if (silent || !c.ids.includes(s.user)) return;
       const fin = ["lg", "cup", "stK", "arNF", "b3f"].includes(c.after) || Object.keys(s.comps).length === nc0;
@@ -1042,6 +1052,129 @@
   }
   // Propostas de outros clubes: a cada 10 jogos do time ativo (substituem as anteriores não aceitas).
   // Demissão: se o desempenho é muito ruim o clube demite o técnico e o jogo oferece novos empregos.
+  // ===== Diretoria, vestiário e contratos (inspirado no Championship Manager / Football Manager) =====
+  const clamp100 = (x) => Math.max(0, Math.min(100, x));
+  function cashAdd(s, id, v, d) { if (id === s.user) s.cash += v; else { s.cashes = s.cashes || {}; s.cashes[id] = (s.cashes[id] || 0) + v; } led(s, id, d, v); }
+  function leagueOf(s, cid) { return Object.values(s.comps).find((x) => (x.after === "lg" || x.after === "arG") && !x.done && x.tab && x.ids.includes(cid)); }
+  // Meta da diretoria para a temporada, pela força do elenco na liga
+  function boardGoal(s, cid) {
+    const c = leagueOf(s, cid); if (!c) return s.goals && s.goals[cid] || null;
+    s.goals = s.goals || {}; s.conf = s.conf || {};
+    let g = s.goals[cid];
+    if (!g || g.c !== c.id + "|" + c.name) {
+      const n = c.ids.length, exp = byStrength(s, c.ids).indexOf(cid) + 1;
+      let pos, txt;
+      if (exp === 1) { pos = 1; txt = "Ser campeão"; }
+      else if (exp <= 3) { pos = exp + 1; txt = `Terminar entre os ${exp + 1} primeiros`; }
+      else if (exp > n - 5) { pos = n - 4; txt = "Não ser rebaixado"; }
+      else { pos = Math.min(n - 4, exp + 2); txt = `Terminar até o ${pos}º lugar`; }
+      g = s.goals[cid] = { c: c.id + "|" + c.name, comp: c.name, pos, txt, exp };
+      s.conf[cid] = Math.max(s.conf[cid] == null ? 60 : s.conf[cid], 50);
+    }
+    return g;
+  }
+  function boardInfo(s, cid) { const g = boardGoal(s, cid); if (!g) return null; const c = leagueOf(s, cid); let pos = null; if (c && c.tab[cid] && c.tab[cid].p > 0) pos = sortTab(c.ids, c.tab).indexOf(cid) + 1; return { ...g, conf: Math.round((s.conf || {})[cid] == null ? 60 : s.conf[cid]), now: pos }; }
+  function boardFire(s, res, cid, why) {
+    if (!isMine(s, cid)) return;
+    why = why.charAt(0).toUpperCase() + why.slice(1);
+    if (myClubs(s).length === 1) { fireUser(s, res, why); return; }
+    const nm = s.teams[cid].name; dropClub(s, cid);
+    res.notes.push(`🚫 <b>Demitido do ${nm}</b>: ${why}`);
+  }
+  function afterMyMatch(s, cid, gf, ga, c, res) {
+    const t = s.teams[cid]; if (!t) return;
+    ensureContracts(s);
+    // confiança da diretoria
+    const g = boardGoal(s, cid); s.conf = s.conf || {};
+    let cf = s.conf[cid] == null ? 60 : s.conf[cid];
+    cf += gf > ga ? 3 : gf < ga ? (ga - gf >= 3 ? -6 : -4) : 0;
+    const L = leagueOf(s, cid);
+    if (g && L && L.tab[cid] && L.tab[cid].p >= 5) { const pos = sortTab(L.ids, L.tab).indexOf(cid) + 1; if (pos <= g.pos) cf += 1; else if (pos > g.pos + 3) cf -= 2; }
+    cf = clamp100(cf); s.conf[cid] = cf;
+    if (cf <= 10 && !s.free) { s.fireDue = s.fireDue || []; if (!s.fireDue.some((x) => x.cid === cid)) s.fireDue.push({ cid, why: `a diretoria perdeu a confiança (meta: ${g ? g.txt.toLowerCase() : "bons resultados"}).` }); s.conf[cid] = 35; }
+    else if (cf <= 25 && !(s.warn || {})[cid]) { s.warn = s.warn || {}; s.warn[cid] = 1; res.notes.push(`⚠️ A diretoria do ${t.name} está insatisfeita (confiança ${Math.round(cf)}%). Se piorar, você será demitido.`); }
+    if (cf > 40 && s.warn) delete s.warn[cid];
+    // moral do elenco
+    const lu = new Set(t.lineup || []), ovs = t.players.filter((p) => lu.has(p.id)).map((p) => p.ov).sort((a, b) => a - b), med = ovs.length ? ovs[Math.floor(ovs.length / 2)] : 0;
+    for (const p of t.players) {
+      if (p.mo == null) p.mo = 70;
+      let d = gf > ga ? 2 : gf < ga ? -2 : 0;
+      if (lu.has(p.id)) d += 2; else if (!(p.inj > 0) && !(p.sus > 0) && p.ov >= med - 2) d -= 4; else d -= 1;
+      p.mo = clamp100(p.mo + d);
+      if (p.mo < 25 && !p.unh) { p.unh = 1; res.notes.push(`😠 ${p.name} (${t.name}) está insatisfeito por não jogar e pediu para ser negociado.`); }
+      if (p.mo > 40) delete p.unh;
+    }
+    // propostas de outros clubes pelos meus jogadores
+    s.bids = (s.bids || []).filter((b) => s.T - b.T <= 3 && isMine(s, b.cid));
+    if (s.bids.filter((b) => b.cid === cid).length < 2 && Math.random() < 0.07 + 0.08 * t.players.filter((p) => p.unh).length) {
+      const top = t.players.slice().sort((a, b) => b.ov - a.ov).slice(0, 10), un = t.players.filter((p) => p.unh);
+      const p = un.length && Math.random() < 0.6 ? pick(un) : pick(top);
+      if (p && !s.bids.some((b) => b.pid === p.id)) {
+        const myS = ratings(t).ovr, pool = Object.values(s.teams).filter((x) => !x.local && !x.ext && !isMine(s, x.id) && x.id !== cid && x.lkey && LG[x.lkey] && LG[x.lkey].tier === 1);
+        const strong = pool.filter((x) => ratings(x).ovr >= myS - 3), by = strong.length ? strong : pool;
+        const b = pick(by);
+        if (b) {
+          const price = Math.round(p.value * (1.1 + Math.random() * 0.5) / 10000) * 10000;
+          s.bidSeq = (s.bidSeq || 0) + 1;
+          s.bids.push({ id: s.bidSeq, cid, pid: p.id, name: p.name, tid: b.id, club: b.name, price, T: s.T });
+          res.notes.push(`💰 Proposta: o ${b.name} oferece ${(price / 1e6).toFixed(1).replace(".", ",")} mi por ${p.name} (${t.name}). Responda na aba Jogo.`);
+        }
+      }
+    }
+  }
+  function acceptBid(s, bid) {
+    s.bids = s.bids || []; const b = s.bids.find((x) => x.id === bid); if (!b) return "Proposta não encontrada.";
+    const t = s.teams[b.cid], buyer = s.teams[b.tid]; const i = t ? t.players.findIndex((p) => p.id === b.pid) : -1;
+    s.bids = s.bids.filter((x) => x.id !== bid);
+    if (i < 0 || !buyer) return "O jogador não está mais no elenco.";
+    if (t.players.length <= 18) return "Elenco mínimo de 18 jogadores.";
+    const p = t.players[i]; t.players.splice(i, 1);
+    const li = (t.lineup || []).indexOf(p.id); if (li >= 0) { t.lineup.splice(li, 1); t.lineup = autoLineup(t); }
+    cashAdd(s, b.cid, b.price, `Venda: ${p.name} para o ${buyer.name}`);
+    s.sold = s.sold || []; s.sold.push({ p: { ...p }, tid: buyer.id });
+    delete p.mo; delete p.unh; buyer.players.push(p);
+    const spare = buyer.players.filter((q) => q.pos === p.pos && q.id !== p.id).sort((a, b) => a.ov - b.ov)[0];
+    if (spare && buyer.players.length > 24) buyer.players.splice(buyer.players.indexOf(spare), 1);
+    buyer.lineup = autoLineup(buyer);
+    return null;
+  }
+  function rejectBid(s, bid) {
+    s.bids = s.bids || []; const b = s.bids.find((x) => x.id === bid); if (!b) return null;
+    s.bids = s.bids.filter((x) => x.id !== bid);
+    const t = s.teams[b.cid], p = t && t.players.find((q) => q.id === b.pid);
+    if (p) { p.mo = clamp100((p.mo == null ? 70 : p.mo) - (p.unh ? 15 : 8)); }
+    return p && p.mo < 25 ? `${p.name} ficou chateado por você recusar a proposta.` : null;
+  }
+  // Contratos: cada jogador do meu clube tem ano de término; no fim da temporada quem não renovou sai de graça
+  function ensureContracts(s) {
+    const y = yearOf(s.T);
+    for (const id of myClubs(s)) for (const p of (s.teams[id] || { players: [] }).players) if (p.ct == null) p.ct = y + ri(0, 3);
+  }
+  function renewCost(p) { return 1.15 + (p.mo != null && p.mo >= 75 ? 0.1 : 0) + (p.age <= 24 ? 0.1 : 0) + (p.ov >= 85 ? 0.05 : 0); }
+  function renew(s, cid, pid) {
+    const t = s.teams[cid], p = t && t.players.find((q) => q.id === pid); if (!p) return "Jogador não encontrado.";
+    if (p.mo != null && p.mo < 25) return `${p.name} está insatisfeito e não quer renovar.`;
+    const f = renewCost(p); p.wm = Math.round((p.wm || 1) * f * 100) / 100; p.ct = yearOf(s.T) + 3; p.wage = wageOf(p, t);
+    p.mo = clamp100((p.mo == null ? 70 : p.mo) + 10);
+    return null;
+  }
+  function expireContracts(s, ids) {
+    const y = yearOf(s.T) - 0;
+    for (const id of myClubs(s).filter((x) => ids.includes(x))) {
+      const t = s.teams[id]; if (!t) continue;
+      const out = t.players.filter((p) => p.ct != null && p.ct < y + (s.T % 52 < 26 ? 0 : 1));
+      for (const p of out) {
+        const pool = Object.values(s.teams).filter((x) => !x.local && !x.ext && !isMine(s, x.id) && x.lkey === t.lkey);
+        const dest = pool.length ? pick(pool) : null;
+        t.players.splice(t.players.indexOf(p), 1);
+        const li = (t.lineup || []).indexOf(p.id); if (li >= 0) t.lineup.splice(li, 1);
+        if (dest) { delete p.mo; delete p.unh; delete p.ct; delete p.wm; dest.players.push(p); dest.lineup = autoLineup(dest); }
+        s.notices = s.notices || []; s.notices.push(`📄 O contrato de ${p.name} com o ${t.name} terminou e ele saiu de graça${dest ? " para o " + dest.name : ""}.`);
+      }
+      while (t.players.length < 18) { const pos = ["DEF", "MID", "ATT", "DEF", "MID"][t.players.length % 5]; const q = mkPlayer(pos, Math.max(45, Math.round(ratings(t).ovr) - 12), ri(17, 19)); q.ct = y + 3; t.players.push(q); s.notices = s.notices || []; s.notices.push(`🌱 ${q.name} (${q.age} anos) subiu da base para o ${t.name}.`); }
+      if (out.length) t.lineup = autoLineup(t);
+    }
+  }
   function fireUser(s, res, why) {
     const old = s.teams[s.user], others = myClubs(s).filter((x) => x !== s.user);
     s.rep = clamp(s.rep - 6, 0, 100);
@@ -1145,10 +1278,7 @@
       diff = exp - pos;
       why = `Você está em ${pos}º (esperado: ${exp}º).`;
     }
-    if (cid === s.user && (s.offGc && s.offGc[cid]) % 10 === 0 && myClubs(s).length === 1 && c && c.tab[cid] && c.tab[cid].p >= 6) { // com vários clubes ninguém é demitido
-      const tab = sortTab(c.ids, c.tab), pos = tab.indexOf(cid) + 1;
-      if (diff <= -7 || (pos >= c.ids.length - 1 && diff <= -4)) { fireUser(s, res, `Após 10 jogos, o time está em ${pos}º, muito abaixo do esperado (${pos + diff}º).`); return; }
-    }
+    // demissão agora é pela confiança da diretoria (ver afterMyMatch / boardFire)
     // convites de outros clubes só chegam quando sou campeão (ver championOffers)
   }
   // Convite só para campeão: ao ganhar qualquer campeonato, um clube maior convida o técnico daquele clube.
@@ -1753,6 +1883,7 @@
     s.cash -= price; led(s, s.user, `Compra: ${f.p.name} (${f.t.name})`, -price);
     f.t.players.splice(f.i, 1);
     if (f.t.ext) { delete f.p.club; delete f.p.ext; f.p.real = 1; }
+    f.p.ct = yearOf(s.T) + ri(3, 5); f.p.mo = 75; delete f.p.wm;
     u.players.push(f.p);
     s.bought = s.bought || []; s.sold = s.sold || [];
     const bn = f.p.name.toLowerCase();
@@ -2025,6 +2156,6 @@
     syncStad(s);
     return null;
   }
-  const api = { championOffers, simMatch, wageOf, calibrateWages, slotMap, liveNext, prestige, syncStad, ALTS, dupOffers, jobOffers, level, liveReposition, applyLeagues, clubCash, yearOf, startRound, liveStep, liveSub, liveTakePen, penProb, liveResolve, liveFinish, autoReorg, getStad, stadCost, upgradeStadium, autoStadium, clubRev, payroll, migrateFin, migrateOvr2, topScorers, topScorersComp, lookup, yearOf, bestFormation, avail, nextRoundClubs, myClubs, addClub, switchClub, dropClub, STATES, CONT, COUNTRIES, LEAGUES, LG, FORMATIONS, TACTICS, newGame, autoLineup, ratings, playRound, acceptOffer, market, buy, sell, auction, sellTo, applyUpdate, resetPid, migrateOvr, lineupPlayers, fixLineup, nextUserRound, sortTab, dateOf, userComps, userMatches };
+  const api = { boardInfo, acceptBid, rejectBid, renew, renewCost, ensureContracts, championOffers, simMatch, wageOf, calibrateWages, slotMap, liveNext, prestige, syncStad, ALTS, dupOffers, jobOffers, level, liveReposition, applyLeagues, clubCash, yearOf, startRound, liveStep, liveSub, liveTakePen, penProb, liveResolve, liveFinish, autoReorg, getStad, stadCost, upgradeStadium, autoStadium, clubRev, payroll, migrateFin, migrateOvr2, topScorers, topScorersComp, lookup, yearOf, bestFormation, avail, nextRoundClubs, myClubs, addClub, switchClub, dropClub, STATES, CONT, COUNTRIES, LEAGUES, LG, FORMATIONS, TACTICS, newGame, autoLineup, ratings, playRound, acceptOffer, market, buy, sell, auction, sellTo, applyUpdate, resetPid, migrateOvr, lineupPlayers, fixLineup, nextUserRound, sortTab, dateOf, userComps, userMatches };
   if (typeof module !== "undefined") module.exports = api; else root.Game = api;
 })(typeof window !== "undefined" ? window : globalThis);

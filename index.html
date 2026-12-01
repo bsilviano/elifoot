@@ -69,15 +69,15 @@ tr.me{background:color-mix(in srgb,var(--ac) 30%,transparent);font-weight:800}tr
 <header><div class="hl"><span id="crest"></span><b id="hT">Meu Elifoot</b></div><div class="hr"><span id="flag"></span><span id="hS"></span></div></header>
 <main id="app"></main>
 <nav id="nav"></nav>
-<script src="clubs.js?v=276"></script>
-<script src="game.js?v=276"></script>
-<script src="campo.js?v=276"></script>
-<script src="campo3d.js?v=276"></script>
+<script src="clubs.js?v=277"></script>
+<script src="game.js?v=277"></script>
+<script src="campo.js?v=277"></script>
+<script src="campo3d.js?v=277"></script>
 <script>
 const PREFIX="elifoot:save:",SAVE1="Elifoot"; // um único save para todos os times
 let artCan=false,S=null,tab="jogo",msg="",mf={pos:"",q:"",any:true,min:1,max:null,afford:true,ord:"ovr",dir:-1},viewKey=null;
 const $=id=>document.getElementById(id);
-const VERSAO=276;
+const VERSAO=277;
 const moneyFull=n=>(n<0?"-":"")+"R$ "+Math.round(Math.abs(n)).toLocaleString("pt-BR");
 const money=moneyFull;
 const U=()=>S.teams[S.user];
@@ -291,8 +291,18 @@ function render(){
   window.scrollTo(0,0);
 }
 
+const CURY=()=>+Game.dateOf(S.T).slice(6,10);
+function boardCard(){
+  let h="";const bi=Game.boardInfo(S,S.user);
+  if(bi){const c=bi.conf,col=c>=60?"#2e9d55":c>=35?"#e0a800":"#d33";h+=`<div class="card wide"><h2>🎯 Meta da Diretoria</h2><div class="pl"><span><b>${bi.txt}</b><br><span class="mut">${bi.comp}${bi.now?` · agora em ${bi.now}º`:""}</span></span><span style="text-align:right"><span class="mut" style="font-size:12px">Confiança</span><br><b style="color:${col}">${c}%</b></span></div><div style="height:8px;border-radius:4px;background:#ddd;overflow:hidden;margin-top:6px"><div style="height:100%;width:${c}%;background:${col}"></div></div>${c<=25?`<p class="bad" style="margin:6px 0 0">A diretoria está perto de demitir você.</p>`:""}</div>`}
+  const bs=(S.bids||[]).filter(b=>Game.myClubs(S).includes(b.cid));
+  if(bs.length)h+=`<div class="card wide"><h2>💰 Propostas pelos Seus Jogadores</h2>${bs.map(b=>{const t=S.teams[b.cid],p=t&&t.players.find(q=>q.id===b.pid);if(!p)return"";return `<div class="pl"><span><b>${p.name}</b> <span class="mut">${SPN(p)} · OVR ${p.ov}${Game.myClubs(S).length>1?" · "+t.name:""}</span><br><span class="mut">${b.club} oferece</span> R$ ${Math.round(b.price).toLocaleString("pt-BR")} <span class="mut">(valor R$ ${Math.round(p.value).toLocaleString("pt-BR")})</span></span><span style="display:flex;gap:6px"><button class="s p" onclick="bidAccept(${b.id})">Aceitar</button><button class="s" onclick="bidReject(${b.id})">Recusar</button></span></div>`}).join("")}</div>`;
+  return h}
+function bidAccept(id){const e=Game.acceptBid(S,id);if(e)alert(e);save();render()}
+function bidReject(id){const m=Game.rejectBid(S,id);if(m)alert(m);save();render()}
+function renewP(pid){const p=U().players.find(q=>q.id===pid);if(!p)return;const f=Game.renewCost(p);if(!confirm(`Renovar com ${p.name} por mais 3 anos? O salário sobe ${Math.round((f-1)*100)}%.`))return;const e=Game.renew(S,S.user,pid);if(e)alert(e);save();render()}
 function vJogo(){
-  const u=U();let h="";
+  const u=U();let h=boardCard();
   if(S.offers&&S.offers.length){
     h+=`<div class="card wide"${S.fired?' style="border-color:#d33"':""}><h2>${S.fired?"🚫 Demitido do "+S.fired.club:"Convites de outros clubes"}</h2>${S.fired?`<p>${S.fired.why}</p>`:""}<p class="mut">Sua reputação: ${S.rep}/100. Se aceitar, você assume o novo clube (com o caixa dele) e o time atual segue com a IA.</p>`+
     S.offers.map(o=>`<div class="pl"><span>${o.name}${o.forName&&Game.myClubs(S).length>1?` <span class="mut">(no lugar do ${o.forName})</span>`:""}<br><span class="mut">${o.league} · ${o.country} · OVR ${o.ovr}${o.why?"<br>"+o.why:""}</span></span><button class="s p" onclick="accept(${o.tid})">Aceitar</button></div>`).join("")+
@@ -304,7 +314,7 @@ function vJogo(){
     h+=`<div style="text-align:center;font-weight:700;font-size:16px">${n.home.name}${n.hp?` (${n.hp}º)`:""} x ${n.away.name}${n.ap?` (${n.ap}º)`:""}</div><p class="mut" style="text-align:center;margin:2px 0 0;font-size:12px">${n.date} · ${n.rodada&&n.rodada.includes(" - ")?n.rodada:n.comp}</p>`;
   }else h+=`<p style="margin:0">Sem jogos agendados. Clique para avançar o calendário.</p>`;
   const inl=new Set(u.lineup),bn=u.players.filter(p=>!inl.has(p.id)).sort((a,b)=>SPR[SPN(a)]-SPR[SPN(b)]||b.ov-a.ov);
-  const bench=`<div class="card el3"><h2>Banco e reservas</h2><p class="mut" style="margin:0 0 6px">${bn.length} jogadores fora da escalação</p>${bn.map(p=>`<div class="pl"><span class="pc"><span class="pos" style="width:auto;white-space:nowrap">${SPX(p)}</span><span class="mut">${p.age}a</span></span><span class="nm">${p.name}${p.inj>0?` <span class="bad">🚑 ${p.inj}</span>`:""}${p.sus>0?` <span class="bad">🟥 susp.</span>`:""}</span><span class="rt"><b class="ovc">${p.ov}</b></span></div>`).join("")}</div>`;
+  const bench=`<div class="card el3"><h2>Banco e reservas</h2><p class="mut" style="margin:0 0 6px">${bn.length} jogadores fora da escalação</p>${bn.map(p=>`<div class="pl"><span class="pc"><span class="pos" style="width:auto;white-space:nowrap">${SPX(p)}</span><span class="mut">${p.age}a</span></span><span class="nm">${p.name}${p.mo!=null?` <span title="Moral ${p.mo}">${p.mo>=70?"😃":p.mo>=40?"😐":"😠"}</span>`:""}${p.inj>0?` <span class="bad">🚑 ${p.inj}</span>`:""}${p.sus>0?` <span class="bad">🟥 susp.</span>`:""}</span><span class="rt"><b class="ovc">${p.ov}</b></span></div>`).join("")}</div>`;
   let side=bench;
   const nc=n&&S.comps[n.cid];
   if(n&&n.ko){const mi2=mineIds();
@@ -585,7 +595,7 @@ function vElenco(){
     return l.map((e,i)=>`<div class="pl"><span><b>${i+1}º</b> ${e.n}</span><span><b>${e.g}</b> gol${e.g===1?"":"s"}</span></div>`).join("")};
   const art=`<div class="card el3"><h2>Artilheiros do time</h2><p class="mut" style="margin:0 0 4px"><b>Temporada ${y}</b></p>${sl(mn("season"))}<p class="mut" style="margin:10px 0 4px"><b>De sempre</b></p>${sl(mn("all"))}</div>`;
   return `<div class="elg"><div class="el1">`+aucCard()+resumo+`<div class="card esc"><h2>Escalação (${u.lineup.length}/11)</h2>
-  <div class="row"><button class="s" onclick="U().lineup=Game.autoLineup(U());save();render()">Auto</button><span class="mut">Toque para titular/reserva</span></div></div></div><div class="el2"><div class="card">${ps.map(p=>`<div class="pl ${set.has(p.id)?"in":""}" onclick="tog(${p.id})"><span class="pc"><span class="pos" style="width:auto;white-space:nowrap">${SPX(p)}</span><span class="mut">${p.age}a</span></span><span class="nm">${p.name}${p.inj>0?` <span class="bad">🚑 ${p.inj} jogo${p.inj>1?"s":""}</span>`:""}${p.sus>0?` <span class="bad">🟥 susp. ${p.sus}</span>`:""}${p.yc?` <span class="mut">🟨${p.yc}</span>`:""}</span><span class="rt"><b class="ovc">${p.ov}</b><button class="s d" onclick="event.stopPropagation();sell(${p.id})">Vender</button><span class="mut vl" title="Valor mínimo de venda">${money(p.value)}<br><span style="font-size:11px" title="Salário mensal">💵 ${(w=>w>=1e6?(w/1e6).toFixed(1).replace(".",",")+" mi":Math.round(w/1e3)+" mil")(Game.wageOf(p,U())/12)}/mês</span></span></span></div>`).join("")}</div></div>${art}</div>`;
+  <div class="row"><button class="s" onclick="U().lineup=Game.autoLineup(U());save();render()">Auto</button><span class="mut">Toque para titular/reserva</span></div></div></div><div class="el2"><div class="card">${ps.map(p=>`<div class="pl ${set.has(p.id)?"in":""}" onclick="tog(${p.id})"><span class="pc"><span class="pos" style="width:auto;white-space:nowrap">${SPX(p)}</span><span class="mut">${p.age}a</span></span><span class="nm">${p.name}${p.mo!=null?` <span title="Moral ${p.mo}">${p.mo>=70?"😃":p.mo>=40?"😐":"😠"}</span>`:""}${p.inj>0?` <span class="bad">🚑 ${p.inj} jogo${p.inj>1?"s":""}</span>`:""}${p.sus>0?` <span class="bad">🟥 susp. ${p.sus}</span>`:""}${p.yc?` <span class="mut">🟨${p.yc}</span>`:""}</span><span class="rt"><b class="ovc">${p.ov}</b><button class="s d" onclick="event.stopPropagation();sell(${p.id})">Vender</button><span class="mut vl" title="Valor mínimo de venda">${money(p.value)}<br><span style="font-size:11px" title="Salário mensal">💵 ${(w=>w>=1e6?(w/1e6).toFixed(1).replace(".",",")+" mi":Math.round(w/1e3)+" mil")(Game.wageOf(p,U())/12)}/mês</span>${p.ct!=null?`<br><span style="font-size:11px" class="${p.ct<=CURY()?"bad":"mut"}">📄 até ${p.ct}</span>${p.ct<=CURY()?` <button class="s" style="font-size:11px;padding:2px 6px" onclick="event.stopPropagation();renewP(${p.id})">Renovar</button>`:""}`:""}</span></span></div>`).join("")}</div></div>${art}</div>`;
 }
 function destaques(u){
   if(!u.players.length)return"";
