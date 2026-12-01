@@ -750,7 +750,6 @@
   }
   // fim de temporada de um país: todos os jogadores envelhecem 1 ano e os de 40 (ou 45) se aposentam
   function seasonAging(s, ids) {
-    try { expireContracts(s, ids); } catch (e) {}
     for (const t of ids.map((id) => s.teams[id]).filter(Boolean)) {
         t.players.forEach((p) => {
           if (p.long == null) p.long = p.age > 40 ? 1 : 0; // já passava dos 40 na vida real: aposenta aos 45
@@ -768,6 +767,7 @@
         }
         if (isMine(s, t.id)) fixLineup(t); else t.lineup = autoLineup(t);
       }
+    try { expireContracts(s, ids); } catch (e) {} // renovações e mínimo de 22 (2 goleiros) depois das aposentadorias
   }
   // Artilheiros: chave nome|clube; total (g) e da temporada (sg, ano sy).
   function trackGoals(s, team, names, c) {
