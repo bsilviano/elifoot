@@ -786,15 +786,17 @@
     for (const id of jobs) {
       const w = ntCallWin(s, id); if (!w.open) continue;
       const t = s.teams[id], key = id + "|" + w.T0;
-      if (s.ntCallN[id] !== key) { s.ntCallN[id] = key;
+      const ok = ntCallConfirmed(s, id, w.T0);
+      if (s.ntCallN[id] !== key) { s.ntCallN[id] = key; if (!ok)
         say(`📋 Dia de convocação da seleção ${t.name}: ${w.comp}, jogos a partir de ${dateOf(w.T0).slice(0, 10)}. Faça a convocação em Mais > Seleções até a véspera do primeiro jogo.`); }
       if (s.T >= w.T0 - 1 && s.ntCallL[id] !== key) { s.ntCallL[id] = key; // último aviso: até uma semana antes do primeiro jogo, com os lesionados da lista
         const inj = t.players.filter((p) => p.inj > 0).map((p) => `${p.name} (${p.inj} jogo${p.inj > 1 ? "s" : ""})`);
-        say(`⏰ Último dia para mexer na convocação da seleção ${t.name}: jogos a partir de ${dateOf(w.T0).slice(0, 10)} (${w.comp}). ${inj.length ? "Lesionados na lista: " + inj.join(", ") + "." : "Nenhum convocado lesionado."}`); }
+        if (!ok || inj.length) say(`⏰ Último dia para mexer na convocação da seleção ${t.name}: jogos a partir de ${dateOf(w.T0).slice(0, 10)} (${w.comp}). ${inj.length ? "Lesionados na lista: " + inj.join(", ") + "." : "Nenhum convocado lesionado."}`); }
     }
   }
   function ntCallNext(s, id) { const w = ntCallWin(s, id); return w.none || w.mid ? null : { callT: w.callT, T0: w.T0, comp: w.comp, open: w.open }; }
-  function ntCallOpen(s) { return ntJobs(s).map((id) => ({ id, name: s.teams[id].name, ...ntCallWin(s, id) })).filter((w) => w.open); }
+  const ntCallConfirmed = (s, id, T0) => !!(s.ntCallOk && s.ntCallOk[id] === id + "|" + T0);
+  function ntCallOpen(s) { return ntJobs(s).map((id) => ({ id, name: s.teams[id].name, ...ntCallWin(s, id) })).filter((w) => w.open && !ntCallConfirmed(s, w.id, w.T0)); } // já convocou: some da aba Jogo
   function ntPool(s, id) {
     const t = ntTeamOf(s, id); if (!t) return null;
     const N = t.name, k = (x) => String(x || "").toLowerCase(), out = [], seen = new Set();
@@ -812,13 +814,14 @@
     const t = ntTeamOf(s, id); if (!t) return "Você não treina esta seleção.";
     const lk = ntLocked(s, t.id); if (lk) return lk;
     s.ntCalls = s.ntCalls || {};
-    if (!list) { delete s.ntCalls[t.name]; ntRefresh(s, [t.id]); return null; }
+    const markDone = () => { const w = ntCallWin(s, t.id); if (!w.none && !w.mid) { s.ntCallOk = s.ntCallOk || {}; s.ntCallOk[t.id] = t.id + "|" + w.T0; } }; // convocação confirmada para a próxima data Fifa
+    if (!list) { delete s.ntCalls[t.name]; ntRefresh(s, [t.id]); markDone(); return null; }
     const pool = ntPool(s, t.id).players, k = (x) => String(x || "").toLowerCase();
     const pick = list.map((x) => pool.find((p) => k(p.name) === k(x.name) && k(p.club) === k(x.club))).filter(Boolean);
     if (pick.length < 23 || pick.length > 26) return "Convoque de 23 a 26 jogadores.";
     if (pick.filter((p) => p.pos === "GK").length < 3) return "Convoque pelo menos 3 goleiros.";
     s.ntCalls[t.name] = pick.map((p) => ({ name: p.name, club: p.club, pos: p.pos, sp: p.sp, age: p.age, value: p.value }));
-    ntRefresh(s, [t.id]);
+    ntRefresh(s, [t.id]); markDone();
     return null;
   }
   // Ranking de força das seleções (média dos 14 melhores OVR do elenco atual)
