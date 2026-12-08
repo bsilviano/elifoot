@@ -328,7 +328,7 @@
     c.ties = pairs.map(([a, b]) => ({ a, b, res: [], w: null, pens: false, legs: st.legs }));
     for (let leg = 0; leg < st.legs; leg++) {
       const fx = c.ties.map((t, k) => (leg % 2 === 0 ? [t.a, t.b, k] : [t.b, t.a, k]));
-      const neutral = st.legs === 1 && st.name === "Final" && /^(UCL|UEL|UECL|LIB|SUL|CDB)/.test(c.id); // final continental ou da Copa do Brasil em jogo único: campo neutro
+      const neutral = (st.legs === 1 && st.name === "Final" && (/^(UCL|UEL|UECL|LIB|SUL|CDB)/.test(c.id) || DOM_NEUTRAL_FINAL.test(c.id))) || DOM_NEUTRAL_ALL.test(c.id) || (c.superCup && !/^SUP_GER/.test(c.id)); // finais em jogo único em campo neutro
       s.q.push({ T: st.T[leg], c: c.id, k: "ko", n: st.name + (st.legs === 2 ? (leg ? " (volta)" : " (ida)") : ""), fx, neutral });
     }
     s.q.sort((a, b) => a.T - b.T);
@@ -363,6 +363,79 @@
       const fx = roundRobin(ids), Ts = fx.map((_, r) => (r < n - 1 ? base + r * step : base + 20 + (r - (n - 1)) * step));
       addRounds(s, c, fx, Ts);
     }
+    try { createDomCups(s, country, y0); } catch (e) {}
+  }
+  // ---------- Copas nacionais (v299) ----------
+  // Copas de cada país do jogo, com o calendário e os nomes reais das fases (simplificadas a 32 clubes; a Copa Argentina tem 64).
+  // Semana relativa ao início da temporada europeia (B = meados de agosto) ou ao ano (Argentina e Brasil).
+  const DOMCUPS = {
+    ENG: [{ id: "FAC", name: "FA Cup", n: 32, prize: 1e6, st: [["4ª fase", 1, 23], ["5ª fase", 1, 29], ["Quartas", 1, 32], ["Semifinal", 1, 35], ["Final", 1, 39.5]] },
+          { id: "EFL", name: "Copa da Liga Inglesa", n: 32, prize: 5e5, st: [["3ª fase", 1, 6], ["4ª fase", 1, 11], ["Quartas", 1, 18], ["Semifinal", 2, 22, 25], ["Final", 1, 29]] }],
+    GER: [{ id: "DFB", name: "Copa da Alemanha", n: 32, prize: 1e6, st: [["2ª fase", 1, 11], ["Oitavas", 1, 18.5], ["Quartas", 1, 25], ["Semifinal", 1, 34], ["Final", 1, 41]] }],
+    ESP: [{ id: "CDR", name: "Copa do Rei", n: 32, prize: 1e6, st: [["16 avos de final", 1, 19.5], ["Oitavas", 1, 21], ["Quartas", 1, 24], ["Semifinal", 2, 27, 33], ["Final", 1, 36.5]] }],
+    ITA: [{ id: "CIT", name: "Copa da Itália", n: 32, prize: 1e6, st: [["16 avos de final", 1, 6], ["Oitavas", 1, 18], ["Quartas", 1, 24], ["Semifinal", 2, 28, 34], ["Final", 1, 39]] }],
+    FRA: [{ id: "CDF", name: "Copa da França", n: 32, prize: 1e6, st: [["16 avos de final", 1, 21], ["Oitavas", 1, 25], ["Quartas", 1, 30], ["Semifinal", 1, 34], ["Final", 1, 40]] }],
+    POR: [{ id: "TPO", name: "Taça de Portugal", n: 32, prize: 1e6, st: [["4ª eliminatória", 1, 14], ["Oitavas", 1, 21], ["Quartas", 1, 26], ["Semifinal", 2, 29, 34], ["Final", 1, 41]] },
+          { id: "TLI", name: "Taça da Liga", n: 16, top: "POR1", prize: 5e5, st: [["Oitavas", 1, 7], ["Quartas", 1, 13], ["Semifinal", 1, 20.8], ["Final", 1, 21.4]] }],
+    ARG: [{ id: "CAR", name: "Copa Argentina", n: 64, prize: 1e6, year: true, neutral: true, st: [["32 avos de final", 1, 9], ["16 avos de final", 1, 16], ["Oitavas", 1, 24], ["Quartas", 1, 31], ["Semifinal", 1, 38], ["Final", 1, 44]] }],
+  };
+  const SUPERCUPS = { // supercopas: campeão da liga x campeão da copa (se for o mesmo clube, entra o vice da liga)
+    ENG: { id: "SUP_ENG", name: "Supercopa da Inglaterra", cup: "FAC", T: -0.6, neutral: true },
+    GER: { id: "SUP_GER", name: "Supercopa da Alemanha", cup: "DFB", T: -0.2, neutral: false },
+    FRA: { id: "SUP_FRA", name: "Supercopa da França", cup: "CDF", T: -0.4, neutral: true },
+    POR: { id: "SUP_POR", name: "Supertaça de Portugal", cup: "TPO", T: -0.5, neutral: true },
+    ESP: { id: "SUP_ESP", name: "Supercopa da Espanha", cup: "CDR", T: 20.0, four: true, neutral: true }, // 4 clubes: 1º e 2º da liga e os finalistas da copa
+    ITA: { id: "SUP_ITA", name: "Supercopa da Itália", cup: "CIT", T: 19.3, four: true, neutral: true },
+    BRA: { id: "SUP_BRA", name: "Supercopa do Brasil", cup: "CDB", T: 5, neutral: true, year: true },
+  };
+  const DOM_IDS = Object.values(DOMCUPS).flat().map((d) => d.id);
+  const DOM_NEUTRAL_FINAL = new RegExp("^(" + DOM_IDS.join("|") + ")\\d+$");
+  const DOM_NEUTRAL_ALL = /^(CAR|SUP_ENG|SUP_FRA|SUP_POR|SUP_ESP|SUP_ITA|SUP_BRA)\d+$/;
+  function domCountryTeams(s, country) { return Object.values(s.teams).filter((t) => !t.local && !t.nt && t.lkey && LG[t.lkey] && LG[t.lkey].country === country).map((t) => t.id); }
+  // cria uma copa em mata-mata com sorteio a cada fase; startAt = primeira fase ainda no futuro (saves que chegam no meio da temporada)
+  function createDomCup(s, d, country, Y, B) {
+    const tag = d.year ? String(Y) : Y + "/" + String(Y + 1).slice(2), name = d.name + " " + tag, cid = d.id + Y; // uma copa por temporada (a final da anterior ainda pode estar por jogar)
+    if (s.comps[cid]) return;
+    for (const k of Object.keys(s.comps)) if (k !== cid && new RegExp("^" + d.id + "\\d+$").test(k) && s.comps[k].done) delete s.comps[k]; // apaga edições antigas já terminadas
+    let si0 = 0; while (si0 < d.st.length && B + d.st[si0][2] < s.T + 0.1) si0++;
+    if (si0 >= d.st.length) return;
+    const n = d.n >> si0;
+    let pool = d.top ? (s.lg[d.top] || []).slice() : domCountryTeams(s, country);
+    pool = byStrength(s, pool).slice(0, n);
+    if (pool.length < 2) return;
+    while (pool.length & (pool.length - 1)) pool.pop(); // potência de 2
+    const c = newComp(s, cid, name, pool, "cup", { order: pool, prize: d.prize, cont: true, dom: country, domBase: d.id });
+    c.plan = d.st.slice(si0).map(([nm, legs, t1, t2]) => ({ name: nm, legs, T: legs === 2 ? [B + t1, B + t2] : [B + t1] }));
+    c.mode = "draw";
+    const sh = shuffle(pool.slice()), pairs = []; for (let i = 0; i + 1 < sh.length; i += 2) pairs.push([sh[i], sh[i + 1]]);
+    startStage(s, c, pairs);
+  }
+  function createDomCups(s, country, y0) {
+    const B = 33 + 52 * (y0 - START_YEAR);
+    for (const d of DOMCUPS[country] || []) if (!d.year) createDomCup(s, d, country, y0, B);
+  }
+  function createArgCup(s, Y) { const d = DOMCUPS.ARG[0]; createDomCup(s, d, "ARG", Y, 52 * (Y - START_YEAR)); }
+  // Supercopa: precisa do campeão da liga da temporada que acabou e do campeão (ou dos finalistas) da copa
+  function trySuperCup(s, country) {
+    const sc = SUPERCUPS[country], pd = s.prevDom && s.prevDom[country]; if (!sc || !pd || pd.lg == null || pd.cupW == null || pd.used) return;
+    if (pd.cupY !== pd.lgY) return; // copa e liga da mesma temporada
+    const Y = pd.lgY + 1, B = sc.year ? 52 * (Y - START_YEAR) : 33 + 52 * (Y - START_YEAR); // a supercopa abre a temporada seguinte
+    const tag = sc.year ? String(Y) : Y + "/" + String(Y + 1).slice(2), name = sc.name + " " + tag;
+    const cid = sc.id + Y; if (s.comps[cid]) return;
+    for (const k of Object.keys(s.comps)) if (k !== cid && k.startsWith(sc.id) && s.comps[k].done) delete s.comps[k];
+    let ids;
+    if (sc.four) { ids = []; for (const x of [pd.lg, pd.lg2, pd.cupW, pd.cupF, ...(pd.rest || [])]) if (x != null && !ids.includes(x) && s.teams[x]) ids.push(x); ids = ids.slice(0, 4); if (ids.length < 4) return; }
+    else { const b = pd.cupW === pd.lg ? pd.lg2 : pd.cupW; ids = [pd.lg, b].filter((x) => x != null && s.teams[x]); if (ids.length < 2) return; }
+    const T0 = B + sc.T; if (T0 < s.T + 0.1) { pd.used = 1; return; }
+    const c = newComp(s, cid, name, ids, "cup", { order: ids, prize: 5e5, cont: true, dom: country, superCup: true });
+    c.plan = sc.four ? [{ name: "Semifinal", legs: 1, T: [T0] }, { name: "Final", legs: 1, T: [T0 + 0.5] }] : [{ name: "Final", legs: 1, T: [T0] }];
+    c.mode = "tree";
+    startStage(s, c, sc.four ? [[ids[0], ids[3]], [ids[1], ids[2]]] : [[ids[0], ids[1]]]);
+    pd.used = 1;
+  }
+  function domCatchup(s) { // saves antigos: cria as copas da temporada atual a partir da primeira fase que ainda não aconteceu
+    for (const c of EU) if (s.season[c] != null) try { createDomCups(s, c, s.season[c]); } catch (e) {}
+    try { if (s.season.ARG != null) createArgCup(s, s.season.ARG); } catch (e) {}
   }
   function createEuroCups(s, y0) {
     const B = 33 + 52 * (y0 - START_YEAR);
@@ -936,6 +1009,7 @@
   function createArgentina(s, Y) {
     const B = 52 * (Y - START_YEAR);
     s.season.ARG = Y;
+    try { createArgCup(s, Y); } catch (e) {}
     // Liga Profesional: 2 torneios por ano (Apertura e Clausura), 30 clubes em 2 zonas de 15.
     // Cada clube joga 14 jogos na zona + 1 interzonal; os 8 primeiros de cada zona vão ao mata-mata.
     s.annual = {};
@@ -1330,6 +1404,9 @@
         finishComp(s, c, res, silent, true);
       } else if (c.si >= c.plan.length) {
         c.champion = alive[0];
+        try { const sc = Object.entries(SUPERCUPS).find(([, v]) => v.cup === (c.domBase || c.id)); if (sc && !c.superCup) { const ctry = sc[0], fin = c.ties.find((t) => t.w === alive[0]);
+          s.prevDom = s.prevDom || {}; const lgY = +(c.name.match(/\d{4}/) || [0])[0]; const pd = (s.prevDom[ctry] = s.prevDom[ctry] && (s.prevDom[ctry].lgY === lgY || s.prevDom[ctry].lgY == null) ? s.prevDom[ctry] : {});
+          pd.cupW = alive[0]; pd.cupF = fin ? (fin.a === alive[0] ? fin.b : fin.a) : null; pd.cupY = lgY; pd.used = 0; trySuperCup(s, ctry); } } catch (e) {}
         s.honors.push({ year: yearOf(s.T), cup: c.name, club: s.teams[alive[0]].name, m: isMine(s, alive[0]) ? 1 : 0 });
         if (!silent) { const ft = c.ties.find((t) => t.w === alive[0]); res.notes.push(`<b>${c.name}</b>: campeão ${s.teams[alive[0]].name}` + (ft && ft.pens ? ` — final empatada em ${ft.agg[0]} x ${ft.agg[1]} no agregado; decidida nos pênaltis${ft.pk ? ` (${ft.pk[0]} x ${ft.pk[1]})` : ""}` : "")); }
         finishComp(s, c, res, silent, true);
@@ -1816,6 +1893,11 @@
       s.lg[l.key] = mid.concat(dropped, up);
     });
     tiers.forEach((l) => s.lg[l.key].forEach((id) => (s.teams[id].lkey = l.key)));
+    try { // campeão e vice da liga para a supercopa
+      s.prevDom = s.prevDom || {}; const t1 = tabs[0], old = s.prevDom[country], pd = (s.prevDom[country] = old && (old.lgY === s.season[country] || old.cupY === s.season[country]) ? old : {});
+      pd.lg = t1[0]; pd.lg2 = t1[1]; pd.rest = t1.slice(2, 6); pd.lgY = s.season[country]; if (pd.cupY != null && pd.cupY !== pd.lgY) { pd.cupW = null; pd.cupF = null; } pd.used = 0;
+      trySuperCup(s, country);
+    } catch (e) {}
     tiers.forEach((l) => delete s.final[l.key]);
     if (!silent && s.teams[before] && tiers.some((l) => tabs[l.tier - 1].includes(before))) {
       const nk = tiers.find((l) => s.lg[l.key].includes(before));
@@ -2695,6 +2777,6 @@
     syncStad(s);
     return null;
   }
-  const api = { ntBoard, setTorneios, natCatchup, ntCallNext, ntCallWin, ntOfferAnswer, ntInvites, ntPool, ntCallSet, ntLocked, takeNational, ntInfo, ntRefresh, coachIds, setSelecoes, createNatCups, forcedSales, sellBlock, compGoal, boardInfo, acceptBid, rejectBid, renew, renewWage, ensureContracts, championOffers, simMatch, wageOf, calibrateWages, slotMap, liveNext, prestige, syncStad, ALTS, dupOffers, jobOffers, level, liveReposition, applyLeagues, clubCash, yearOf, startRound, liveStep, liveSub, liveTakePen, penProb, liveResolve, liveFinish, autoReorg, getStad, stadCost, upgradeStadium, autoStadium, clubRev, payroll, migrateFin, migrateOvr2, topScorers, topScorersComp, lookup, yearOf, bestFormation, avail, nextRoundClubs, myClubs, addClub, switchClub, dropClub, STATES, CONT, COUNTRIES, LEAGUES, LG, FORMATIONS, TACTICS, newGame, autoLineup, ratings, playRound, acceptOffer, market, buy, sell, auction, sellTo, applyUpdate, resetPid, migrateOvr, lineupPlayers, fixLineup, nextUserRound, sortTab, dateOf, userComps, userMatches };
+  const api = { domCatchup, ntBoard, setTorneios, natCatchup, ntCallNext, ntCallWin, ntOfferAnswer, ntInvites, ntPool, ntCallSet, ntLocked, takeNational, ntInfo, ntRefresh, coachIds, setSelecoes, createNatCups, forcedSales, sellBlock, compGoal, boardInfo, acceptBid, rejectBid, renew, renewWage, ensureContracts, championOffers, simMatch, wageOf, calibrateWages, slotMap, liveNext, prestige, syncStad, ALTS, dupOffers, jobOffers, level, liveReposition, applyLeagues, clubCash, yearOf, startRound, liveStep, liveSub, liveTakePen, penProb, liveResolve, liveFinish, autoReorg, getStad, stadCost, upgradeStadium, autoStadium, clubRev, payroll, migrateFin, migrateOvr2, topScorers, topScorersComp, lookup, yearOf, bestFormation, avail, nextRoundClubs, myClubs, addClub, switchClub, dropClub, STATES, CONT, COUNTRIES, LEAGUES, LG, FORMATIONS, TACTICS, newGame, autoLineup, ratings, playRound, acceptOffer, market, buy, sell, auction, sellTo, applyUpdate, resetPid, migrateOvr, lineupPlayers, fixLineup, nextUserRound, sortTab, dateOf, userComps, userMatches };
   if (typeof module !== "undefined") module.exports = api; else root.Game = api;
 })(typeof window !== "undefined" ? window : globalThis);

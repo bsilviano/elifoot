@@ -93,7 +93,7 @@ const SV=(()=>{const M=new Map();let db=null;
   }})();
 let artCan=false,S=null,tab="jogo",msg="",mf={pos:"",q:"",any:true,min:1,max:null,afford:true,ord:"ovr",dir:-1},viewKey=null;
 const $=id=>document.getElementById(id);
-const VERSAO=298;
+const VERSAO=299;
 const moneyFull=n=>(n<0?"-":"")+"R$ "+Math.round(Math.abs(n)).toLocaleString("pt-BR");
 const money=moneyFull;
 const U=()=>S.teams[S.user];
@@ -180,7 +180,7 @@ function syncCard(){
   return `<div class="card"><h2>Sincronizar celular e computador</h2><p class="mut">Cole o token do GitHub (permissão só de gist). Nada para instalar. Faça o mesmo em cada aparelho.</p><div class="row"><input id="gtok" type="password" placeholder="ghp_... ou github_pat_..." style="flex:1;min-width:0"><button class="p" onclick="syncOn()">Ativar</button></div></div>`;
 }
 function listSaves(){return SV.keys().sort()}
-function loadSave(name){try{S=JSON.parse(SV.get(name));Game.resetPid(S);Game.migrateOvr(S);Game.migrateFin(S);Game.migrateOvr2(S);Game.syncStad(S);try{Game.natCatchup(S)}catch(e){}viewKey=null;tab="jogo";msg="";localStorage.setItem("elifoot:last",name);render()}catch(e){console.error(e);if(S&&typeof Game.bestFormation!=="function"){alert("Versão antiga do jogo em cache. Recarregue a página (Ctrl+F5) e abra o save de novo.")}else alert("Erro ao abrir o save: "+(e&&e.message||e))}}
+function loadSave(name){try{S=JSON.parse(SV.get(name));Game.resetPid(S);Game.migrateOvr(S);Game.migrateFin(S);Game.migrateOvr2(S);Game.syncStad(S);try{Game.natCatchup(S)}catch(e){}try{Game.domCatchup(S)}catch(e){}viewKey=null;tab="jogo";msg="";localStorage.setItem("elifoot:last",name);render()}catch(e){console.error(e);if(S&&typeof Game.bestFormation!=="function"){alert("Versão antiga do jogo em cache. Recarregue a página (Ctrl+F5) e abra o save de novo.")}else alert("Erro ao abrir o save: "+(e&&e.message||e))}}
 function delSave(name){if(confirm("Apagar o save de "+name+"?")){SV.del(name);syncDelete(name);start()}}
 
 const cKeys=()=>Object.keys(Game.COUNTRIES).sort((a,b)=>Game.COUNTRIES[a].name.localeCompare(Game.COUNTRIES[b].name,"pt-BR"));
@@ -765,7 +765,8 @@ function galW(b){
   if(/^(Champions League|Libertadores)$/.test(b))return 7;
   if(/^(Série A|Premier League|La Liga|Serie A|Bundesliga|Ligue 1|Primeira Liga)$/.test(b)||/^Liga Profesional/.test(b))return 5;
   if(/^(Europa League|Sul-Americana)$/.test(b))return 4;
-  if(/^(Copa do Brasil|Conference League)$/.test(b))return 3;
+  if(/^(Copa do Brasil|Conference League|FA Cup|Copa da Alemanha|Copa do Rei|Copa da Itália|Copa da França|Taça de Portugal|Copa Argentina)$/.test(b))return 3;
+  if(/^(Copa da Liga Inglesa|Taça da Liga)$/.test(b)||/^Super(copa|taça)/.test(b))return 2;
   if(/^(Série B|Championship|2\. Bundesliga|Ligue 2|Serie B|Segunda División|Liga Portugal 2|Primera Nacional)$/.test(b))return 2;
   return 1;
 }
