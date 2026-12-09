@@ -365,20 +365,165 @@
     }
     try { createDomCups(s, country, y0); } catch (e) {}
   }
-  // ---------- Copas nacionais (v299) ----------
-  // Copas de cada país do jogo, com o calendário e os nomes reais das fases (simplificadas a 32 clubes; a Copa Argentina tem 64).
-  // Semana relativa ao início da temporada europeia (B = meados de agosto) ou ao ano (Argentina e Brasil).
+  // ---------- Copas nacionais (v300) ----------
+  // Formato real de cada copa: quem entra em cada fase (e: X = clubes reais que não estão no jogo, lista do Transfermarkt;
+  // L:LIGA = clubes da liga; L:LIGA:eu = os que jogam copa europeia; L:LIGA:topN = N primeiros da última temporada;
+  // LIST = clubes do jogo que estão na lista real; sup = os 4 da Supercopa). As fases com byes saem sozinhas do total de clubes.
+  // Semana relativa ao início da temporada europeia (B = meados de agosto) ou ao ano (Argentina).
+  const SD = (n, l, t, e) => ({ n, l, t: Array.isArray(t) ? t : [t], e: e || "" });
   const DOMCUPS = {
-    ENG: [{ id: "FAC", name: "FA Cup", n: 32, prize: 1e6, st: [["4ª fase", 1, 23], ["5ª fase", 1, 29], ["Quartas", 1, 32], ["Semifinal", 1, 35], ["Final", 1, 39.5]] },
-          { id: "EFL", name: "Copa da Liga Inglesa", n: 32, prize: 5e5, st: [["3ª fase", 1, 6], ["4ª fase", 1, 11], ["Quartas", 1, 18], ["Semifinal", 2, 22, 25], ["Final", 1, 29]] }],
-    GER: [{ id: "DFB", name: "Copa da Alemanha", n: 32, prize: 1e6, st: [["2ª fase", 1, 11], ["Oitavas", 1, 18.5], ["Quartas", 1, 25], ["Semifinal", 1, 34], ["Final", 1, 41]] }],
-    ESP: [{ id: "CDR", name: "Copa do Rei", n: 32, prize: 1e6, st: [["16 avos de final", 1, 19.5], ["Oitavas", 1, 21], ["Quartas", 1, 24], ["Semifinal", 2, 27, 33], ["Final", 1, 36.5]] }],
-    ITA: [{ id: "CIT", name: "Copa da Itália", n: 32, prize: 1e6, st: [["16 avos de final", 1, 6], ["Oitavas", 1, 18], ["Quartas", 1, 24], ["Semifinal", 2, 28, 34], ["Final", 1, 39]] }],
-    FRA: [{ id: "CDF", name: "Copa da França", n: 32, prize: 1e6, st: [["16 avos de final", 1, 21], ["Oitavas", 1, 25], ["Quartas", 1, 30], ["Semifinal", 1, 34], ["Final", 1, 40]] }],
-    POR: [{ id: "TPO", name: "Taça de Portugal", n: 32, prize: 1e6, st: [["4ª eliminatória", 1, 14], ["Oitavas", 1, 21], ["Quartas", 1, 26], ["Semifinal", 2, 29, 34], ["Final", 1, 41]] },
-          { id: "TLI", name: "Taça da Liga", n: 16, top: "POR1", prize: 5e5, st: [["Oitavas", 1, 7], ["Quartas", 1, 13], ["Semifinal", 1, 20.8], ["Final", 1, 21.4]] }],
-    ARG: [{ id: "CAR", name: "Copa Argentina", n: 64, prize: 1e6, year: true, neutral: true, st: [["32 avos de final", 1, 9], ["16 avos de final", 1, 16], ["Oitavas", 1, 24], ["Quartas", 1, 31], ["Semifinal", 1, 38], ["Final", 1, 44]] }],
+    ENG: [{ id: "FAC", code: "FAC", name: "FA Cup", prize: 1e6, st: [SD("1ª fase", 1, 11.5, "X"), SD("2ª fase", 1, 15.5), SD("3ª fase", 1, 21, "L:ENG1 L:ENG2"), SD("4ª fase", 1, 24.5), SD("5ª fase", 1, 29), SD("Quartas", 1, 32.5), SD("Semifinal", 1, 36), SD("Final", 1, 38.2)] },
+          { id: "EFL", code: "CGB", name: "Copa da Liga Inglesa", prize: 5e5, st: [SD("1ª fase", 1, -0.5, "X L:ENG2"), SD("2ª fase", 1, 1.5, "L:ENG1"), SD("3ª fase", 1, 4.5, "L:ENG1:eu"), SD("4ª fase", 1, 11), SD("Quartas", 1, 17.5), SD("Semifinal", 2, [22, 25]), SD("Final", 1, 29)] }],
+    GER: [{ id: "DFB", code: "DFB", name: "Copa da Alemanha", prize: 1e6, home: "low", pot: [0], st: [SD("1ª fase", 1, 1, "X L:GER1 L:GER2"), SD("2ª fase", 1, 11), SD("Oitavas", 1, 18.5), SD("Quartas", 1, 25), SD("Semifinal", 1, 34), SD("Final", 1, 40.5)] }],
+    ESP: [{ id: "CDR", code: "CDR", name: "Copa do Rei", prize: 1e6, home: "low", pot: [1], st: [SD("Fase prévia", 1, 3, "X"), SD("1ª fase", 1, 11, "L:ESP1 L:ESP2"), SD("2ª fase", 1, 15.5), SD("16 avos de final", 1, 21, "sup"), SD("Oitavas", 1, 23), SD("Quartas", 1, 25), SD("Semifinal", 2, [28, 33]), SD("Final", 1, 36.5)] }],
+    ITA: [{ id: "CIT", code: "CIT", name: "Copa da Itália", prize: 1e6, home: "hi", st: [SD("Preliminar", 1, -1, "X L:ITA2"), SD("32 avos de final", 1, 0.3, "L:ITA1"), SD("16 avos de final", 1, 6), SD("Oitavas", 1, 15.5, "L:ITA1:top8"), SD("Quartas", 1, 24), SD("Semifinal", 2, [28, 34]), SD("Final", 1, 38)] }],
+    FRA: [{ id: "CDF", code: "FRC", name: "Copa da França", prize: 1e6, home: "low", st: [SD("6ª fase", 1, 10, "X"), SD("7ª fase", 1, 12.5, "L:FRA2"), SD("8ª fase", 1, 15.5), SD("32 avos de final", 1, 18, "L:FRA1"), SD("16 avos de final", 1, 21.5), SD("Oitavas", 1, 25), SD("Quartas", 1, 30), SD("Semifinal", 1, 34), SD("Final", 1, 40.3)] }],
+    POR: [{ id: "TPO", code: "POPO", name: "Taça de Portugal", prize: 1e6, home: "low", st: [SD("1ª eliminatória", 1, 4, "X"), SD("2ª eliminatória", 1, 7, "L:POR2"), SD("3ª eliminatória", 1, 10, "L:POR1"), SD("4ª eliminatória", 1, 14), SD("Oitavas", 1, 21), SD("Quartas", 1, 26), SD("Semifinal", 2, [29, 34]), SD("Final", 1, 40.5)] },
+          { id: "TLI", code: "POCP", name: "Taça da Liga", prize: 5e5, st: [SD("Quartas", 1, 11, "L:POR1:top6 L:POR2:top2"), SD("Semifinal", 1, 20.8), SD("Final", 1, 21.4)] }], // 6 primeiros da Liga + os 2 que subiram
+    ARG: [{ id: "CAR", code: "ARCA", name: "Copa Argentina", prize: 1e6, year: true, st: [SD("32 avos de final", 1, 9, "LIST X"), SD("16 avos de final", 1, 16), SD("Oitavas", 1, 24), SD("Quartas", 1, 31), SD("Semifinal", 1, 38), SD("Final", 1, 44)] }],
   };
+  // Vagas reais das copas (2026/27): campeão da copa nacional vai à Europa League; da Copa da Liga Inglesa, à Conference League;
+  // da Copa Argentina, à fase de grupos da Libertadores. Se o campeão já tem vaga pela liga, a vaga desce para o próximo da tabela.
+  const CUPQ = { ENG: { UEL: "FAC", UECL: "EFL" }, GER: { UEL: "DFB" }, ESP: { UEL: "CDR" }, ITA: { UEL: "CIT" }, FRA: { UEL: "CDF" }, POR: { UEL: "TPO" } };
+  let COPAS = null, TMN = {}, RATE = 6;
+  function setCopas(d, teams, rate) { if (d && typeof d === "object") COPAS = d; if (Array.isArray(teams)) { TMN = {}; teams.forEach((t) => { if (t.tm) TMN[t.name] = t.tm; }); } if (rate > 0) RATE = rate; }
+  function domWinner(s, cup, Y) { const w = s.domWin && s.domWin[cup]; return w && w.Y === Y && s.teams[w.id] ? w.id : null; }
+  // quem vai a cada copa europeia, por país: liga + campeões das copas (temporada Y)
+  function euroPlan(s, Y) {
+    const out = { UCL: [], UEL: [], UECL: [] };
+    for (const ctry of EU) {
+      const lk = ctry + "1", rk = s.rank[lk] || [], q = CUPQ[ctry] || {}, taken = new Set();
+      ["UCL", "UEL", "UECL"].forEach((k) => {
+        const n = (CONT[k].slots || []).filter((x) => x[0] === lk).reduce((a, x) => a + x[2] - x[1] + 1, 0), got = [];
+        const w = q[k] ? domWinner(s, q[k], Y) : null;
+        if (w != null && !taken.has(w)) { got.push(w); taken.add(w); }
+        for (const id of rk) { if (got.length >= n) break; if (taken.has(id)) continue; got.push(id); taken.add(id); }
+        out[k] = out[k].concat(got);
+      });
+    }
+    return out;
+  }
+  // clubes que só existem nas copas: elenco gerado com força pelo valor de mercado real (Transfermarkt)
+  let FIT = null;
+  function cupFit(s) {
+    const pts = Object.values(s.teams).filter((t) => !t.local && !t.nt && t.lkey && (t.realSV || squadValue(t)) > 0).map((t) => [Math.log(t.realSV || squadValue(t)), ratings(t).ovr]);
+    if (pts.length < 10) return { a: 0, b: 0, off: 3 };
+    const n = pts.length, mx = pts.reduce((a, p) => a + p[0], 0) / n, my = pts.reduce((a, p) => a + p[1], 0) / n;
+    const b = pts.reduce((a, p) => a + (p[0] - mx) * (p[1] - my), 0) / Math.max(1e-9, pts.reduce((a, p) => a + (p[0] - mx) ** 2, 0));
+    let off = 0; for (let i = 0; i < 6; i++) { const t = { players: genSquadCup(60), formation: "4-4-2", lineup: [] }; t.lineup = autoLineup(t); off += ratings(t).ovr - 60; }
+    return { a: my - b * mx, b, off: off / 6, max: Math.max(...pts.map((p) => p[1])) };
+  }
+  function genSquadCup(base) { const ps = [], pl = { GK: 2, DEF: 5, MID: 5, ATT: 3 }; for (const pos in pl) for (let i = 0; i < pl[pos]; i++) ps.push(mkPlayer(pos, base + rnd(-7, 6) - i * 0.8)); return ps; }
+  function cupExtras(s, d, country) {
+    const L = COPAS && COPAS[d.code] && (COPAS[d.code].t || COPAS[d.code]); if (!Array.isArray(L) || !L.length) return { X: [], list: [] };
+    const gameTm = {}; Object.values(s.teams).forEach((t) => { if (!t.local && !t.nt && TMN[t.name]) gameTm[TMN[t.name]] = t.id; });
+    s.cupTm = s.cupTm || {};
+    const vals = L.map((x) => x[2]).filter((v) => v > 0), vmin = vals.length ? Math.min(...vals) : 3e5;
+    let nid = null, X = [], list = [];
+    for (const [name, tm, eur] of L) {
+      if (gameTm[tm] != null) { list.push(gameTm[tm]); continue; }
+      let id = s.cupTm[tm];
+      if (id == null || !s.teams[id]) {
+        FIT = FIT || cupFit(s);
+        if (nid == null) nid = Math.max(...Object.keys(s.teams).map(Number)) + 1;
+        const v = (eur > 0 ? eur : vmin * 0.4) * RATE, tg = Math.max(22, Math.min((FIT.max || 80) - 6, FIT.a + FIT.b * Math.log(v)));
+        id = nid++;
+        const t = mkTeam(s, id, name, country, null, tg, { local: true, cupOnly: true, fans: ri(20, 120), stad: eur > 5e6 ? ri(8000, 25000) : ri(1500, 8000) });
+        t.players = genSquadCup(tg - FIT.off); t.lineup = autoLineup(t);
+        s.cupTm[tm] = id;
+      }
+      X.push(id);
+    }
+    return { X, list };
+  }
+  const DOM_IDS = Object.values(DOMCUPS).flat().map((d) => d.id);
+  const DOM_NEUTRAL_FINAL = new RegExp("^(" + DOM_IDS.join("|") + ")\\d+$");
+  const DOM_NEUTRAL_ALL = /^(CAR|SUP_ENG|SUP_FRA|SUP_POR|SUP_ESP|SUP_ITA|SUP_BRA)\d+$/;
+  function domCountryTeams(s, country) { return Object.values(s.teams).filter((t) => !t.local && !t.nt && t.lkey && LG[t.lkey] && LG[t.lkey].country === country).map((t) => t.id); }
+  const tierOf = (s, id) => { const t = s.teams[id]; return t.cupOnly ? 9 : t.lkey && LG[t.lkey] ? LG[t.lkey].tier : 5; };
+  function domSel(s, d, country, sel, ex) {
+    if (sel === "X") return ex.X;
+    if (sel === "LIST") return ex.list;
+    if (sel === "sup") { const pd = s.prevDom && s.prevDom[country]; let ids = pd ? [pd.lg, pd.lg2, pd.cupW, pd.cupF, ...(pd.rest || [])] : []; ids = ids.filter((x, i) => x != null && s.teams[x] && ids.indexOf(x) === i).slice(0, 4); return ids.length === 4 ? ids : (s.rank[country + "1"] || []).slice(0, 4); }
+    const m = sel.match(/^L:(\w+?)(?::(eu|top(\d+)))?$/); if (!m) return [];
+    const lk = m[1], all = (s.lg[lk] || []).slice();
+    if (!m[2]) return all;
+    if (m[3]) return (s.rank[lk] || []).slice(0, +m[3]).filter((id) => s.teams[id]);
+    const pl = euroPlan(s, (s.season[country] || 2026) - 1), eu = new Set(pl.UCL.concat(pl.UEL, pl.UECL));
+    return all.filter((id) => eu.has(id));
+  }
+  // cria a copa: entrantes de cada fase (fases posteriores têm prioridade) e quantos vencedores cada fase precisa ter
+  function createDomCup(s, d, country, Y, B) {
+    const tag = d.year ? String(Y) : Y + "/" + String(Y + 1).slice(2), name = d.name + " " + tag, cid = d.id + Y; // uma copa por temporada (a final da anterior ainda pode estar por jogar)
+    if (s.comps[cid]) return;
+    for (const k of Object.keys(s.comps)) if (k !== cid && new RegExp("^" + d.id + "\\d+$").test(k) && s.comps[k].done) delete s.comps[k]; // apaga edições antigas já terminadas
+    const ex = cupExtras(s, d, country), L = d.st.length, taken = new Set(), ents = [];
+    for (let i = L - 1; i >= 0; i--) { const ids = []; for (const sel of d.st[i].e.split(" ").filter(Boolean)) for (const id of domSel(s, d, country, sel, ex)) if (!taken.has(id) && s.teams[id]) { taken.add(id); ids.push(id); } ents[i] = ids; }
+    const W = []; let need = 2; W[L - 1] = 1;
+    for (let i = L - 1; i >= 1; i--) { W[i - 1] = Math.max(1, need - ents[i].length); need = 2 * W[i - 1]; }
+    // França: só cabem 2 × vencedores na primeira fase; os mais fracos da lista ficam de fora
+    if (ents[0].length > 2 * W[0]) ents[0] = byStrength(s, ents[0]).slice(0, 2 * W[0]);
+    const plan = d.st.map((st, i) => ({ name: st.n, legs: st.l, T: st.t.map((x) => B + x), ent: ents[i], w: W[i] }));
+    let si0 = 0; while (si0 < L && plan[si0].T[0] < s.T + 0.1) si0++;
+    if (si0 >= L) return;
+    const ids = Array.from(new Set(ents.flat()));
+    if (ids.length < 2) return;
+    // save que chega com a copa já andando: as fases que passaram são simuladas pela força
+    let pool = [];
+    for (let i = 0; i < si0; i++) {
+      pool = pool.concat(plan[i].ent); const m = Math.min(Math.floor(pool.length / 2), Math.max(0, pool.length - plan[i].w));
+      const srt = byStrength(s, pool), bye = srt.slice(0, srt.length - 2 * m), pl = shuffle(srt.slice(srt.length - 2 * m)), win = [];
+      for (let k = 0; k + 1 < pl.length; k += 2) { const a = pl[k], b = pl[k + 1]; win.push(Math.random() < 0.5 + (ovrOf(s, a) - ovrOf(s, b)) * 0.03 ? a : b); }
+      pool = bye.concat(win);
+    }
+    const c = newComp(s, cid, name, byStrength(s, ids), "cup", { order: byStrength(s, ids), prize: d.prize, cont: true, dom: country, domBase: d.id, domX: 1, home: d.home || "", pot: d.pot || [] });
+    c.plan = plan.slice(si0).map((p, i) => Object.assign(p, { pot: (d.pot || []).includes(i + si0) }));
+    c.mode = "draw";
+    domStage(s, c, pool);
+  }
+  // monta a fase atual: entra quem estreia nela, os mais fortes passam direto (bye) se sobrar clube, o resto é sorteado
+  function domStage(s, c, pool) {
+    for (;;) {
+      const st = c.plan[c.si]; if (!st) return;
+      pool = Array.from(new Set(pool.concat(st.ent || []))).filter((id) => s.teams[id]);
+      if (pool.length < 2) { c.si++; if (c.si >= c.plan.length) { c.done = true; return; } continue; }
+      const W = c.si === c.plan.length - 1 ? 1 : Math.max(1, st.w || 1);
+      const m = Math.min(Math.floor(pool.length / 2), Math.max(0, pool.length - W));
+      if (m === 0) { c.si++; continue; }
+      const srt = byStrength(s, pool), play = srt.slice(srt.length - 2 * m);
+      c.byes = srt.slice(0, srt.length - 2 * m);
+      let pairs = [];
+      if (st.pot) { // amadores contra profissionais
+        const lo = shuffle(play.filter((id) => s.teams[id].cupOnly)), hi = shuffle(play.filter((id) => !s.teams[id].cupOnly));
+        while (lo.length && hi.length) pairs.push([lo.pop(), hi.pop()]);
+        const r = shuffle(lo.concat(hi)); for (let k = 0; k + 1 < r.length; k += 2) pairs.push([r[k], r[k + 1]]);
+      } else { const r = shuffle(play.slice()); for (let k = 0; k + 1 < r.length; k += 2) pairs.push([r[k], r[k + 1]]); }
+      pairs = pairs.map(([a, b]) => {
+        if (c.home === "low") { const ta = tierOf(s, a), tb = tierOf(s, b); if (ta !== tb) return ta > tb ? [a, b] : [b, a]; }
+        if (c.home === "hi") return ovrOf(s, a) >= ovrOf(s, b) ? [a, b] : [b, a];
+        return [a, b];
+      });
+      startStage(s, c, pairs);
+      return;
+    }
+  }
+  function createDomCups(s, country, y0) {
+    const B = 33 + 52 * (y0 - START_YEAR);
+    for (const d of DOMCUPS[country] || []) if (!d.year) createDomCup(s, d, country, y0, B);
+  }
+  function domRebuild(s) { // jogo novo: refaz as copas depois de carregar os elencos reais (força real e clubes que só existem nas copas)
+    FIT = null;
+    for (const k of Object.keys(s.comps)) { const c = s.comps[k]; if (!c.dom || c.superCup || c.done) continue; if ((c.ties || []).some((t) => t.res && t.res.length)) continue; s.q = s.q.filter((rd) => rd.c !== k); delete s.comps[k]; }
+    domCatchup(s);
+  }
+  function createArgCup(s, Y) { const d = DOMCUPS.ARG[0]; createDomCup(s, d, "ARG", Y, 52 * (Y - START_YEAR)); }
+  // Copas europeias esperam as finais das copas nacionais (o campeão ganha vaga), no máximo até 2 semanas antes da fase de liga
+  function euroTry(s) {
+    if (s.euPend == null) return; const Y = s.euPend, B = 33 + 52 * (Y - START_YEAR);
+    const wait = Object.values(CUPQ).some((q) => Object.values(q).some((cup) => { const c = s.comps[cup + (Y - 1)]; return c && !c.done; }));
+    if (wait && s.T < B + 2) return;
+    s.euPend = null; createEuroCups(s, Y);
+  }
   const SUPERCUPS = { // supercopas: campeão da liga x campeão da copa (se for o mesmo clube, entra o vice da liga)
     ENG: { id: "SUP_ENG", name: "Supercopa da Inglaterra", cup: "FAC", T: -0.6, neutral: true },
     GER: { id: "SUP_GER", name: "Supercopa da Alemanha", cup: "DFB", T: -0.2, neutral: false },
@@ -388,33 +533,6 @@
     ITA: { id: "SUP_ITA", name: "Supercopa da Itália", cup: "CIT", T: 19.3, four: true, neutral: true },
     BRA: { id: "SUP_BRA", name: "Supercopa do Brasil", cup: "CDB", T: 5, neutral: true, year: true },
   };
-  const DOM_IDS = Object.values(DOMCUPS).flat().map((d) => d.id);
-  const DOM_NEUTRAL_FINAL = new RegExp("^(" + DOM_IDS.join("|") + ")\\d+$");
-  const DOM_NEUTRAL_ALL = /^(CAR|SUP_ENG|SUP_FRA|SUP_POR|SUP_ESP|SUP_ITA|SUP_BRA)\d+$/;
-  function domCountryTeams(s, country) { return Object.values(s.teams).filter((t) => !t.local && !t.nt && t.lkey && LG[t.lkey] && LG[t.lkey].country === country).map((t) => t.id); }
-  // cria uma copa em mata-mata com sorteio a cada fase; startAt = primeira fase ainda no futuro (saves que chegam no meio da temporada)
-  function createDomCup(s, d, country, Y, B) {
-    const tag = d.year ? String(Y) : Y + "/" + String(Y + 1).slice(2), name = d.name + " " + tag, cid = d.id + Y; // uma copa por temporada (a final da anterior ainda pode estar por jogar)
-    if (s.comps[cid]) return;
-    for (const k of Object.keys(s.comps)) if (k !== cid && new RegExp("^" + d.id + "\\d+$").test(k) && s.comps[k].done) delete s.comps[k]; // apaga edições antigas já terminadas
-    let si0 = 0; while (si0 < d.st.length && B + d.st[si0][2] < s.T + 0.1) si0++;
-    if (si0 >= d.st.length) return;
-    const n = d.n >> si0;
-    let pool = d.top ? (s.lg[d.top] || []).slice() : domCountryTeams(s, country);
-    pool = byStrength(s, pool).slice(0, n);
-    if (pool.length < 2) return;
-    while (pool.length & (pool.length - 1)) pool.pop(); // potência de 2
-    const c = newComp(s, cid, name, pool, "cup", { order: pool, prize: d.prize, cont: true, dom: country, domBase: d.id });
-    c.plan = d.st.slice(si0).map(([nm, legs, t1, t2]) => ({ name: nm, legs, T: legs === 2 ? [B + t1, B + t2] : [B + t1] }));
-    c.mode = "draw";
-    const sh = shuffle(pool.slice()), pairs = []; for (let i = 0; i + 1 < sh.length; i += 2) pairs.push([sh[i], sh[i + 1]]);
-    startStage(s, c, pairs);
-  }
-  function createDomCups(s, country, y0) {
-    const B = 33 + 52 * (y0 - START_YEAR);
-    for (const d of DOMCUPS[country] || []) if (!d.year) createDomCup(s, d, country, y0, B);
-  }
-  function createArgCup(s, Y) { const d = DOMCUPS.ARG[0]; createDomCup(s, d, "ARG", Y, 52 * (Y - START_YEAR)); }
   // Supercopa: precisa do campeão da liga da temporada que acabou e do campeão (ou dos finalistas) da copa
   function trySuperCup(s, country) {
     const sc = SUPERCUPS[country], pd = s.prevDom && s.prevDom[country]; if (!sc || !pd || pd.lg == null || pd.cupW == null || pd.used) return;
@@ -440,9 +558,10 @@
   function createEuroCups(s, y0) {
     const B = 33 + 52 * (y0 - START_YEAR);
     s.season.EUCUPS = y0;
+    const ep = euroPlan(s, y0 - 1);
     ["UCL", "UEL", "UECL"].forEach((k, ci) => {
       const def = CONT[k], off = ci * 0.25;
-      let ids = qualifiers(s, def).concat(def.extras.map((n) => teamByName(s, n)));
+      let ids = Array.from(new Set(ep[k].concat(def.extras.map((n) => teamByName(s, n)))));
       ids = byStrength(s, ids);
       const c = newComp(s, k, def.name + " " + y0 + "/" + String(y0 + 1).slice(2), ids, "euS", { order: ids, prize: def.prize, cont: true });
       const fx = roundRobin(shuffle(ids)).slice(0, 8);
@@ -469,7 +588,8 @@
     const p = s.prevCup || {}, ctry = (id) => (id != null && s.teams[id] ? s.teams[id].country : null);
     const champs = [p.libW, p.sulW];
     const br = southCountry(s, "BRA1", champs.filter((id) => ctry(id) === "BRA").concat(p.cdbW != null ? [p.cdbW] : []), p.cdbV);
-    const ar = southCountry(s, "ARG1", champs.filter((id) => ctry(id) === "ARG"), null);
+    const carW = domWinner(s, "CAR", (s.season.SACUPS || 0) - 1); // campeão da Copa Argentina vai à fase de grupos
+    const ar = southCountry(s, "ARG1", champs.filter((id) => ctry(id) === "ARG").concat(carW != null ? [carW] : []), null);
     return { libD: br.grp.concat(ar.grp), pre: br.pre.concat(ar.pre), sulD: br.sul.concat(ar.sul) };
   }
   function createSouthCups(s, Y) {
@@ -1395,6 +1515,7 @@
     if (!c.closed && c.ties.every((t) => t.w !== null)) {
       c.closed = true;
       const wins = c.ties.map((t) => t.w);
+      if (c.domX && c.byes) { wins.push(...c.byes.filter((id) => !wins.includes(id))); c.byes = []; }
       let alive = wins.slice().sort((x, y) => c.order.indexOf(x) - c.order.indexOf(y));
       if (c.fixedTop && c.si === 0) { alive = c.fixedTop.concat(alive); c.fixedTop = null; }
       c.si++;
@@ -1407,10 +1528,12 @@
         try { const sc = Object.entries(SUPERCUPS).find(([, v]) => v.cup === (c.domBase || c.id)); if (sc && !c.superCup) { const ctry = sc[0], fin = c.ties.find((t) => t.w === alive[0]);
           s.prevDom = s.prevDom || {}; const lgY = +(c.name.match(/\d{4}/) || [0])[0]; const pd = (s.prevDom[ctry] = s.prevDom[ctry] && (s.prevDom[ctry].lgY === lgY || s.prevDom[ctry].lgY == null) ? s.prevDom[ctry] : {});
           pd.cupW = alive[0]; pd.cupF = fin ? (fin.a === alive[0] ? fin.b : fin.a) : null; pd.cupY = lgY; pd.used = 0; trySuperCup(s, ctry); } } catch (e) {}
+        if (c.domBase) { try { s.domWin = s.domWin || {}; s.domWin[c.domBase] = { id: alive[0], Y: +(c.name.match(/\d{4}/) || [0])[0] }; euroTry(s); } catch (e) {} }
         s.honors.push({ year: yearOf(s.T), cup: c.name, club: s.teams[alive[0]].name, m: isMine(s, alive[0]) ? 1 : 0 });
         if (!silent) { const ft = c.ties.find((t) => t.w === alive[0]); res.notes.push(`<b>${c.name}</b>: campeão ${s.teams[alive[0]].name}` + (ft && ft.pens ? ` — final empatada em ${ft.agg[0]} x ${ft.agg[1]} no agregado; decidida nos pênaltis${ft.pk ? ` (${ft.pk[0]} x ${ft.pk[1]})` : ""}` : "")); }
         finishComp(s, c, res, silent, true);
-      } else startStage(s, c, nextPairs(s, c, wins, alive));
+      } else if (c.domX) domStage(s, c, wins);
+      else startStage(s, c, nextPairs(s, c, wins, alive));
     }
   }
 
@@ -1909,7 +2032,7 @@
     else {
       createEuroLeagues(s, country, s.season[country] + 1);
       s.euDone++;
-      if (s.euDone >= EU.length) { s.euDone = 0; createEuroCups(s, s.season.EUCUPS + 1); }
+      if (s.euDone >= EU.length) { s.euDone = 0; s.euPend = s.season.EUCUPS + 1; euroTry(s); }
     }
   }
 
@@ -2040,6 +2163,7 @@
   function settleRd(s, rd, res, pre) {
     processRound(s, rd, res, false, pre);
     try { ntCallTick(s, res); } catch (e) {}
+    try { euroTry(s); } catch (e) {}
     if (!rd.part) paySalaries(s, rd.T);
     const credit = (id, x, wage) => {
       if (id === s.user) { res.gate += x; res.wages += wage; return; }
@@ -2777,6 +2901,6 @@
     syncStad(s);
     return null;
   }
-  const api = { domCatchup, ntBoard, setTorneios, natCatchup, ntCallNext, ntCallWin, ntOfferAnswer, ntInvites, ntPool, ntCallSet, ntLocked, takeNational, ntInfo, ntRefresh, coachIds, setSelecoes, createNatCups, forcedSales, sellBlock, compGoal, boardInfo, acceptBid, rejectBid, renew, renewWage, ensureContracts, championOffers, simMatch, wageOf, calibrateWages, slotMap, liveNext, prestige, syncStad, ALTS, dupOffers, jobOffers, level, liveReposition, applyLeagues, clubCash, yearOf, startRound, liveStep, liveSub, liveTakePen, penProb, liveResolve, liveFinish, autoReorg, getStad, stadCost, upgradeStadium, autoStadium, clubRev, payroll, migrateFin, migrateOvr2, topScorers, topScorersComp, lookup, yearOf, bestFormation, avail, nextRoundClubs, myClubs, addClub, switchClub, dropClub, STATES, CONT, COUNTRIES, LEAGUES, LG, FORMATIONS, TACTICS, newGame, autoLineup, ratings, playRound, acceptOffer, market, buy, sell, auction, sellTo, applyUpdate, resetPid, migrateOvr, lineupPlayers, fixLineup, nextUserRound, sortTab, dateOf, userComps, userMatches };
+  const api = { domRebuild, setCopas, domCatchup, ntBoard, setTorneios, natCatchup, ntCallNext, ntCallWin, ntOfferAnswer, ntInvites, ntPool, ntCallSet, ntLocked, takeNational, ntInfo, ntRefresh, coachIds, setSelecoes, createNatCups, forcedSales, sellBlock, compGoal, boardInfo, acceptBid, rejectBid, renew, renewWage, ensureContracts, championOffers, simMatch, wageOf, calibrateWages, slotMap, liveNext, prestige, syncStad, ALTS, dupOffers, jobOffers, level, liveReposition, applyLeagues, clubCash, yearOf, startRound, liveStep, liveSub, liveTakePen, penProb, liveResolve, liveFinish, autoReorg, getStad, stadCost, upgradeStadium, autoStadium, clubRev, payroll, migrateFin, migrateOvr2, topScorers, topScorersComp, lookup, yearOf, bestFormation, avail, nextRoundClubs, myClubs, addClub, switchClub, dropClub, STATES, CONT, COUNTRIES, LEAGUES, LG, FORMATIONS, TACTICS, newGame, autoLineup, ratings, playRound, acceptOffer, market, buy, sell, auction, sellTo, applyUpdate, resetPid, migrateOvr, lineupPlayers, fixLineup, nextUserRound, sortTab, dateOf, userComps, userMatches };
   if (typeof module !== "undefined") module.exports = api; else root.Game = api;
 })(typeof window !== "undefined" ? window : globalThis);
